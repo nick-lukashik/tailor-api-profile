@@ -1,8 +1,8 @@
 {
-    "name": "nest-starter",
+    "name": "tailor-api-profile",
     "version": "0.1.0",
     "private": true,
-    "description": "NestJS service starter: HTTP, config, logs, health, metrics, Postgres + Drizzle",
+    "description": "Tailor profile API: the profile document, its versions and the master CV",
     "type": "module",
     "packageManager": "pnpm@12.23.0",
     "engines": {
