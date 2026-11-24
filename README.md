@@ -1,83 +1,92 @@
-# nest-starter
+# tailor-api-profile
 
-The template of a new NestJS API on this platform: HTTP, configuration, JSON logs, health, metrics, PostgreSQL + Drizzle, Zod validation, OpenAPI, graceful shutdown, tests on Testcontainers, Dockerfile, CI. A sample `notes` module shows the layout of a feature; replace it.
+A service of Tailor (a CV per vacancy) that does one thing: it owns a person's **profile document** and renders the **master CV** from it. The profile is one strict JSON document of 13 sections (person, career, employments, cases, skills, education, languages, summary, story, application facts, answers, voice, settings), saved whole; every save is a new version with an unchangeable snapshot. The master CV is that profile as a PDF, without a vacancy and without a model, built on request by the internal PDF tool `tailor-api-tex`.
 
-Redis, RabbitMQ (events through outbox/inbox) and pg-boss (jobs) are not here. A service that needs one copies it from [`nest-example`](https://github.com/nick-lukashik/nest-example), the full reference where every capability runs and is tested together. "Add a capability" below lists the steps. The shared code in `src/common/` is identical in both repos, so a capability is a folder plus its wiring.
-
-## What is inside
-
-| Component                        | Version       | Why this one                                                                              |
-| -------------------------------- | ------------- | ----------------------------------------------------------------------------------------- |
-| Node.js / pnpm                   | 26.13 / 12.16 | `.node-version`, `packageManager`                                                         |
-| NestJS (express)                 | 12.3          | ESM; built-in `StandardSchemaValidationPipe` and `useSecurityHeaders()` (replaces helmet) |
-| TypeScript                       | 7.0           | native `tsc` for build and typecheck; no Nest CLI, SWC only in tests                      |
-| Zod                              | 4.6           | one schema for validation and OpenAPI; no class-validator or nestjs-zod                   |
-| @nestjs/swagger                  | 12.0.5        | understands Standard JSON Schema from Zod                                                 |
-| Drizzle ORM / drizzle-kit        | 0.45 / 0.31   | SQL migrations, typed queries; driver `pg` 8.23                                           |
-| PostgreSQL                       | 18.6          | `uuidv7()` built in                                                                       |
-| pino / nestjs-pino               | 10.4 / 5.3    | JSON logs with `requestId`                                                                |
-| @prometheus-io/client            | 0.16          | prom-client, moved to the Prometheus organization                                         |
-| @nestjs/terminus, @nestjs/config | 12.1, 12.0    | official Nest modules                                                                     |
-| Vitest / Testcontainers          | 5.0 / 12.2    |                                                                                           |
-| Biome                            | 2.6           | linter and formatter                                                                      |
-
-Versions are pinned exactly. [Renovate](https://docs.renovatebot.com/) (`renovate.json`, the same policy in every repo) opens update PRs on Monday early morning (`Asia/Tbilisi`): one PR for all non-major updates, one per major, weekly lockfile maintenance. Releases younger than 3 days are skipped.
+Applications, vacancies, generation, models and the storage of CV files are not here. Built from [`nest-starter`](https://github.com/nick-lukashik/nest-starter) (`.template-version`): NestJS 12, Zod 4, Drizzle on PostgreSQL, pino, Prometheus metrics, Vitest, Biome. Access tokens are checked with `@nick-lukashik/auth`.
 
 ## Getting started
 
 ```sh
-pnpm install
+pnpm install         # @nick-lukashik/auth comes from GitHub Packages (a user-level token, packages README)
 pnpm infra:up        # Postgres :5432 (app/app)
-pnpm env:local       # .env from .env.example
+pnpm env:local       # .env from .env.example: the open access mode, the PDF tool on :4100
 pnpm db:migrate      # build + Drizzle migrations
 pnpm dev             # http://localhost:4000, metrics http://localhost:9464/metrics
 ```
 
-The rest:
+The PDF needs `tailor-api-tex` at `TEX_URL` with the same token as `TEX_TOKEN`; without it everything else works and `GET /api/v1/profile/cv.pdf` answers 503.
 
 ```sh
-pnpm verify          # lint + typecheck + build + test (Testcontainers need Docker)
-pnpm test:unit       # no Docker
-pnpm test:int        # Postgres in Testcontainers
+pnpm verify          # lint + typecheck + build + test (Postgres: Docker, or TEST_DATABASE_URL)
+pnpm test:unit       # no database
+pnpm test:int        # Postgres in Testcontainers, or the one at TEST_DATABASE_URL
 pnpm start           # node dist/main.js after pnpm build
 pnpm infra:down      # stop; pnpm infra:reset stops and deletes the data
 ```
 
 Swagger UI: `/docs` (except with `NODE_ENV=production`), document: `/openapi.json`.
 
+## Environment
+
+Validated at start (`src/config/env.ts`); a bad or missing value stops the process. Secrets have no default.
+
+| Variable                                                                                                | Default                                        | What                                                                                                                                        |
+| ------------------------------------------------------------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                                                          | none (secret)                                  | PostgreSQL of this service                                                                                                                  |
+| `DATABASE_POOL_MAX`                                                                                     | `10`                                           | pool size per pod                                                                                                                           |
+| `TEX_URL`                                                                                               | `http://tailor-api-tex.prod.svc`               | the PDF tool                                                                                                                                |
+| `TEX_TOKEN`                                                                                             | none (secret)                                  | its `INTERNAL_API_TOKEN`, 32+ characters                                                                                                    |
+| `ACCESS_MODE`                                                                                           | `token`                                        | `token`: access tokens of id-api; `open`: no token, everyone is one local person (local stands and e2e; refused with `NODE_ENV=production`) |
+| `ID_JWKS_URL`                                                                                           | `http://id-api.prod.svc/.well-known/jwks.json` | id-api's keys (`token` mode)                                                                                                                |
+| `TOKEN_ISSUER`, `TOKEN_AUDIENCE`                                                                        | the platform's                                 | `iss` and `aud` an access token must carry                                                                                                  |
+| `NODE_ENV`, `PORT`, `LOG_LEVEL`, `APP_VERSION`, `METRICS_PORT`, `TRUST_PROXY_HOPS`, `SHUTDOWN_DELAY_MS` | as in nest-starter                             | `PORT` 4000 locally, 3000 in the image; `METRICS_PORT` 9464, 0 turns it off                                                                 |
+
 ## API
 
 Prefix `/api`, version in the URI. The `x-request-id` header is accepted (if well-formed) or generated, and returned; `x-app-version` is `APP_VERSION`. CORS is off: browsers reach the API only through the web app's server.
 
-| Method and path                         | Response                                                      |
-| --------------------------------------- | ------------------------------------------------------------- |
-| `GET /api/v1/notes?limit=20&cursor=…`   | `{ items: Note[], nextCursor: string \| null }`, newest first |
-| `GET /api/v1/notes/:id`                 | `Note` or 404                                                 |
-| `POST /api/v1/notes` `{ title, body }`  | 201 `Note`                                                    |
-| `GET /health/live`, `GET /health/ready` | ready: 503 without Postgres                                   |
-| `GET /openapi.json`, `GET /docs`        | OpenAPI from the Zod schemas                                  |
+The person is the subject of the access token (`Authorization: Bearer`, from id-api). Every profile route needs the `tailor` role: 401 without a valid token, 403 without the role, 503 while id-api's keys cannot be fetched. In the open mode nothing is asked and every caller is the person `00000000-0000-7000-8000-000000000001`.
 
-Error body: `{ code, message, details?: { path, message }[], requestId }` with `code` one of `VALIDATION_FAILED` (400), `NOT_FOUND` (404), `PAYLOAD_TOO_LARGE` (413, body over 1 MiB), `RATE_LIMITED` (429), `INTERNAL` (500), `UNAVAILABLE` (503: Postgres over a time budget or down, retry later), `TIMEOUT` (504: the request exceeded 10 s; a write may still have been applied).
+| Method and path                                    | Response                                                                                                                                                                                                                                                        |
+| -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/me`                                   | `{ userId, allowed }`: who the caller is and whether they have the `tailor` role. Any signed-in person                                                                                                                                                          |
+| `GET /api/v1/profile`                              | `{ version, updatedAt, document }`; 404 before the first save                                                                                                                                                                                                   |
+| `PUT /api/v1/profile` `{ document, baseVersion? }` | saves the whole document as version + 1 with a snapshot: `{ version, sha256, updatedAt }`. `baseVersion` (0: no profile yet) given and not the current version: 409 with `currentVersion`, nothing saved. Without it the save always wins                       |
+| `GET /api/v1/profile/versions`                     | newest first, at most 100: `[{ version, sha256, createdAt }]`                                                                                                                                                                                                   |
+| `GET /api/v1/profile/versions/:version`            | `{ version, createdAt, document }` as it was saved; 404 if absent                                                                                                                                                                                               |
+| `GET /api/v1/profile/schema`                       | JSON Schema (draft 2020-12) of the document `PUT` accepts                                                                                                                                                                                                       |
+| `GET /api/v1/profile/cv.pdf`                       | the master CV of the current profile: `application/pdf`, `content-disposition: inline; filename="<First>-<Last>-<Role>-CV.pdf"`. 404 without a profile, 422 when the profile does not make a CV, 503 with `retry-after` when the PDF tool is busy, slow or down |
+| `GET /health/live`, `GET /health/ready`            | ready: 503 without Postgres; the PDF tool is reported (`degraded`), not required                                                                                                                                                                                |
+| `GET /openapi.json`, `GET /docs`                   | OpenAPI from the Zod schemas                                                                                                                                                                                                                                    |
 
-## Start a service from this template
+Error body: `{ code, message, details?: { path, message }[], requestId }` with `code` one of `VALIDATION_FAILED` (400), `UNAUTHORIZED` (401), `FORBIDDEN` (403), `NOT_FOUND` (404), `CONFLICT` (409, plus `currentVersion`), `PAYLOAD_TOO_LARGE` (413, body over 1 MiB), `UNPROCESSABLE` (422), `RATE_LIMITED` (429), `INTERNAL` (500), `UNAVAILABLE` (503: Postgres, id-api's keys or the PDF tool; retry later), `TIMEOUT` (504: the request exceeded its budget; a write may still have been applied).
 
-1. Create the repo from the template (GitHub "Use this template"); its CI publishes images, the template's own does not.
-2. Rename: `name` in `package.json`, `SERVICE_NAME` in `src/config/config.ts`, `name:` in `compose.yaml`, the title label in `Dockerfile`.
-3. Replace `src/notes/` with the service's modules (layout below), its table in `src/db/schema.ts` and its tests. Move `drizzle/` to the Trash and run `pnpm db:generate --name init`.
-4. Add the capabilities the service uses (next section), and only those.
-5. gitops: `apps/<svc>/prod/` with `components/service` and `components/api`, the ConfigMap, the SealedSecret with `DATABASE_URL` (gitops `apps/README.md`).
+### The document
+
+`src/profile/profile.schemas.ts` is the contract: 13 sections, every field with a default, so `{}` is a valid, empty profile. Unknown fields are refused. What one section cannot see is checked across them: ids are unique (employments, an employment's projects, cases, summary paragraphs, personal facts, answers, voice templates), and a case points at an existing employment and, if it names a project, at a project of that employment. A validation error is a 400 whose `details[].path` is the JSON path in the request body (`document.cases.0.employmentId`).
+
+What is stored is the validated document with defaults filled; `sha256` is the SHA-256 of its canonical JSON (object keys sorted at every level, `src/profile/canonical-json.ts`). `GET /profile` returns the stored document in today's schema (a field added since gets its default); a version is returned exactly as saved. Fields are never renamed or dropped.
+
+### The master CV
+
+`src/master-cv/master-cv.ts` builds the document for the PDF tool, deterministically and in the profile's own words: the English name, the first target role's headline, the header per `settings.cvShowLocation` and `cvShowPhone`, the summary and skill rows that are not AI-only, the employments that are not AI-only by `order`, and for each its fixed bullets and then its active cases in the profile's order, up to the general quota's target, one per achievement group, each in its `full` variant. The page limit is `settings.maxPages`. Before any build the document is checked against the tool's limits; what is missing or too long is a 422 that names the profile section.
+
+The build is synchronous. The tool builds two PDFs at once and refuses more with 429: the client tries three times within about two seconds, then answers 503 with `retry-after`. There is no queue. The route has its own request budget of 65 s, above the tool's 60 s.
+
+## Database
+
+This service owns its database; migrations are in `drizzle/` (generated from `src/db/schema.ts`). They use no PostgreSQL 18-only feature.
+
+| Table               | What                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `profiles`          | the current profile: `user_id` (primary key, the token's subject), `version`, `document` (jsonb), `sha256`, `updated_at`. One row per person |
+| `profile_snapshots` | every saved version, never changed: `user_id`, `version` (primary key together), `document`, `sha256`, `created_at`                          |
+
+A save is one transaction: the row of `profiles` is created or updated (which also serializes concurrent saves), then the snapshot is inserted.
 
 ## Add a capability
 
-Each one is a copy from `nest-example`, wired in `app.module.ts`. Pick by need ("Which mechanism" in its README): a job for this service's own background work, an event to tell other services, a consumer to react to theirs. Do not add one "for later".
-
-| Capability                                  | Copy from nest-example                                                                                                                                                                                                       | Also                                                                                                                                                                                                           |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Redis (cache, rate limit)                   | `src/common/redis/`, `RedisModule` and `ThrottlerModule` in `app.module.ts`, `.claude/rules/redis.md`                                                                                                                        | `@redis/client`, `@nestjs/throttler`; `REDIS_URL` (`redisEnvSchema`); the `redis` service in `compose.yaml`; `RedisContainer` in `test/global-setup.ts`; `services: postgres,redis` in CI                      |
-| Jobs (pg-boss)                              | `src/common/jobs/`, `JobsModule` in `app.module.ts`, the pg-boss part of `src/db/migrations.ts`, `src/notes/note-stats.job.ts` as the model, `.claude/rules/pg-boss.md`                                                      | `pg-boss`; nothing else: it runs in Postgres                                                                                                                                                                   |
-| Events (RabbitMQ: outbox, inbox, consumers) | `src/common/messaging/`, `src/messaging/replay-dlq.ts`, `MessagingModule` in `app.module.ts`, `outbox`/`inbox` in `src/db/schema.ts`, `src/notes/notes.events.ts` and `src/activity/` as models, `.claude/rules/rabbitmq.md` | `amqplib`; `RABBITMQ_URL` (`rabbitEnvSchema`); the `rabbitmq` service in `compose.yaml`; `RabbitMQContainer` in `test/global-setup.ts`; `services: postgres,rabbitmq` in CI; the `messaging:replay-dlq` script |
-
-Copy the tests of the capability too (`test/*.int.test.ts` of nest-example: `redis-degradation`, `messaging`, `broker-outage` and the helpers in `test/containers.ts`). The degradation metrics they export already have alerts in gitops (`platform/monitoring/rules/services.yaml`). A new secret goes to the service's SealedSecret.
+Redis, RabbitMQ (outbox/inbox) and pg-boss are not here. When a feature needs one, copy it from [`nest-example`](https://github.com/nick-lukashik/nest-example) with its tests, as "Add a capability" in the nest-starter README describes. Do not add one "for later".
 
 ## Time budgets
 
@@ -85,7 +94,8 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 
 | Budget                               | Value                      | Where                                                                                               | When exceeded                                                                                           |
 | ------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Whole request                        | 10 s                       | `RequestTimeoutInterceptor` (`src/common/http/request-timeout.ts`)                                  | 504 `TIMEOUT`; `http_server_request_timeouts_total`                                                     |
+| Whole request                        | 10 s; 65 s for `cv.pdf`    | `RouteBudgetInterceptor` and `@RequestBudget` (`src/request-budget.ts`)                             | 504 `TIMEOUT`; `http_server_request_timeouts_total`                                                     |
+| One render by the PDF tool           | 60 s, retries included     | `TEX_RENDER_TIMEOUT_MS` (`src/tex/tex.client.ts`)                                                   | 503 `UNAVAILABLE` with `retry-after`; `tex_renders_total{outcome}`                                      |
 | SQL statement                        | 5 s                        | `statement_timeout`, a startup parameter of every pool connection (`DATABASE_TIMEOUTS`)             | 503 `UNAVAILABLE`                                                                                       |
 | Waiting for a lock                   | 2 s                        | `lock_timeout` (row and table locks, e.g. a migration's `ALTER TABLE`)                              | 503 `UNAVAILABLE`                                                                                       |
 | Transaction idle without a statement | 10 s                       | `idle_in_transaction_session_timeout`: the server ends a leaked transaction                         | the connection is closed and replaced                                                                   |
@@ -93,7 +103,7 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 | Request body                         | 1 MiB                      | the JSON and urlencoded body parsers (`BODY_LIMIT` in `src/app.setup.ts`), also chunked             | 413 `PAYLOAD_TOO_LARGE`                                                                                 |
 | Migration waiting for a lock         | 1 s per run, up to 10 runs | `lock_timeout` of the migration connection (`MIGRATION_LOCKS` in `src/common/database/database.ts`) | the run is rolled back and repeated after 1–10 s; after about 1 min the Job fails and the rollout stops |
 
-503s from Postgres are logged with the reason only (never the SQL) and counted in `http_server_database_failures_total{reason}`; `db_pool_connections{state=total|idle|waiting}` shows the pool. Postgres also has a 6 s client reply deadline: a connection whose server never replies is closed and removed from the pool. Readiness (`/health/ready`) requires Postgres; a capability added later registers its own check, degradable ones with `required: false`.
+503s from Postgres are logged with the reason only (never the SQL) and counted in `http_server_database_failures_total{reason}`; `db_pool_connections{state=total|idle|waiting}` shows the pool. Postgres also has a 6 s client reply deadline: a connection whose server never replies is closed and removed from the pool. Readiness (`/health/ready`) requires Postgres; the PDF tool is a degradable check (`required: false`): without it the profile is still read and saved.
 
 ## Migrations
 
@@ -107,15 +117,16 @@ A dependency that hangs fails the request fast instead of filling the pool (serv
 ## Docker
 
 ```sh
-docker build --build-arg APP_VERSION=$(git rev-parse HEAD) -t nest-starter .
+# @nick-lukashik/auth needs the GitHub Packages token: the user-level ~/.npmrc as the secret `npmrc`
+docker build --secret id=npmrc,src=$HOME/.npmrc --build-arg APP_VERSION=$(git rev-parse HEAD) -t tailor-api-profile .
 pnpm infra:up
 # as in Kubernetes: read-only root filesystem, no capabilities, uid 10001
 docker run --rm --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  --user 10001:10001 --network nest-starter_default -p 4000:3000 -p 9464:9464 \
-  -e DATABASE_URL=postgres://app:app@postgres:5432/app nest-starter
+  --user 10001:10001 --network tailor-api-profile_default -p 4000:3000 -p 9464:9464 \
+  -e DATABASE_URL=postgres://app:app@postgres:5432/app -e TEX_TOKEN="$TEX_TOKEN" tailor-api-profile
 # migrations from the same image
-docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network nest-starter_default \
-  -e DATABASE_URL=postgres://app:app@postgres:5432/app nest-starter node dist/db/migrate.js
+docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network tailor-api-profile_default \
+  -e DATABASE_URL=postgres://app:app@postgres:5432/app tailor-api-profile node dist/db/migrate.js
 ```
 
 - Base `node:26.13.1-trixie-slim`. Stages: `deps` (pnpm from `packageManager`) → `build` (`dist/`) and `prod-deps` (`node_modules` without dev dependencies) → `runtime`.
@@ -129,7 +140,7 @@ docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network nest-start
 
 `.github/workflows/ci.yml` calls the org reusable workflows from `nick-lukashik/.github` by the moving major tag `@v1`, never `@master`:
 
-- job `ci`: `build.yml@v1` with `kind: api` and `services: postgres`. It starts a Postgres service container, exports it as `TEST_DATABASE_URL`, runs `pnpm verify` and builds the image with `APP_VERSION=<full SHA>`; on `master` it pushes the image to GHCR and outputs its digest. A change to docs only (`docs/`, `.claude/`, `*.md` at the root) skips all of it. The required check is `ci / verify`. `publish` is off while the repository is a template.
+- job `ci`: `build.yml@v1.1.0` with `kind: api`, `services: postgres` and `github-packages: true` (the token for `@nick-lukashik/auth`, passed to the image build as the secret `npmrc`). It starts a Postgres service container, exports it as `TEST_DATABASE_URL`, runs `pnpm verify` and builds the image with `APP_VERSION=<full SHA>`; on `master` it pushes the image to GHCR and outputs its digest. A change to docs only (`docs/`, `.claude/`, `*.md` at the root) skips all of it. The required check is `ci / verify`.
 - job `deploy`: on `master`, when an image was pushed: `deploy-pr.yml@v1` opens the gitops PR with the new digest. Secrets are passed explicitly, never `secrets: inherit`.
 
 `test/global-setup.ts` uses `TEST_DATABASE_URL` when it is set, else starts Postgres in Testcontainers. Plain `DATABASE_URL` is never used, because the tests truncate tables.
@@ -139,11 +150,12 @@ docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network nest-start
 The image follows the [service runtime contract](https://github.com/nick-lukashik/.github/blob/master/docs/service-contract.md) (kind **api**); it is the source of truth for everything below.
 
 - Image: `ghcr.io/nick-lukashik/<repo-name>`, tags `sha-<7 chars>` and the full SHA, deployed by digest only. The same image goes to stage and then to prod.
-- gitops: `apps/<svc>/prod/kustomization.yaml` includes `components/service` and `components/api`, sets the host, and has one `images:` entry `ghcr.io/nick-lukashik/<svc>` with a `digest`. The deploy PR changes only that digest.
-- Config through `envFrom`: non-secret values (`LOG_LEVEL`, `TRUST_PROXY_HOPS`, `DATABASE_POOL_MAX`, …) in the ConfigMap `<svc>-config`; `DATABASE_URL` in the SealedSecret `<svc>-secrets`. `PORT=3000` comes from gitops; `APP_VERSION` from the image. A bad or missing value stops the process at start.
-- Migrations: `components/api` runs `node dist/db/migrate.js` as an Argo CD `Sync`-hook Job in wave 0 with the same image, config and secrets: after `<svc>-secrets` (wave -1), before the Deployment (wave 1), so a failed migration stops the rollout. See "Migrations" for the rules a migration follows.
-- Probes on the `http` port: `/health/live` (the process answers) and `/health/ready` (503 without Postgres). Both return `x-app-version`, which the post-deploy smoke check waits for.
-- Metrics: Prometheus text on port `9464` (`METRICS_PORT`), path `/metrics`, scraped through the ServiceMonitor from `components/api`. Never on the public `http` port.
-- Callers: only Traefik and pods labelled `nick-lukashik.com/api-client: "true"` (NetworkPolicy from `components/api`).
+- gitops: `apps/tailor-api-profile/prod/kustomization.yaml` includes `components/service`, `components/api` and `components/internal` (no route: only the web's server calls it), and has one `images:` entry `ghcr.io/nick-lukashik/tailor-api-profile` with a `digest`. The deploy PR changes only that digest.
+- Config through `envFrom`: non-secret values (`LOG_LEVEL`, `TRUST_PROXY_HOPS`, `DATABASE_POOL_MAX`) in the ConfigMap `tailor-api-profile-config`; `DATABASE_URL` and `TEX_TOKEN` in the SealedSecret `tailor-api-profile-secrets`. `TEX_TOKEN` is the same value as `INTERNAL_API_TOKEN` of `tailor-api-tex`. Everything else has its production value as the default. `ACCESS_MODE` stays unset (`token`).
+- Callers: `tailor-web` is listed in `patches` of this folder's NetworkPolicy. This service calls `tailor-api-tex` and id-api (its JWKS), so its pods carry the label `nick-lukashik.com/api-client: "true"` and both list it as a caller.
+- Migrations: `components/api` runs `node dist/db/migrate.js` as an Argo CD `Sync`-hook Job in wave 0 with the same image, config and secrets: after the secrets (wave -1), before the Deployment (wave 1), so a failed migration stops the rollout. See "Migrations" for the rules a migration follows.
+- Probes on the `http` port: `/health/live` (the process answers) and `/health/ready` (503 without Postgres). Both return `x-app-version`.
+- Metrics: Prometheus text on port `9464` (`METRICS_PORT`), path `/metrics`, scraped through the ServiceMonitor from `components/api`. Never on the public `http` port. Own series: `tex_renders_total{outcome}`.
+- The master CV waits for the PDF tool for up to 65 s: an exception to the contract's 10 s request budget, like the tool's own 60 s. A caller of `cv.pdf` needs a longer deadline than for the other routes.
 
 Conventions for agents and people: `AGENTS.md`; library rules: `.claude/rules/`.
