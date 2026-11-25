@@ -232,14 +232,17 @@ describe('profile', () => {
                 {
                     path: 'document.person.email',
                     message: expect.any(String),
+                    code: 'invalid_format',
                 },
                 {
                     path: 'document.settings.maxPages',
                     message: expect.any(String),
+                    code: 'too_big',
                 },
                 {
                     path: 'document',
                     message: expect.stringContaining('extra'),
+                    code: 'unrecognized_keys',
                 },
             ]),
         )
@@ -258,6 +261,7 @@ describe('profile', () => {
             {
                 path: 'document.cases.0.employmentId',
                 message: 'no employment "nowhere"',
+                code: 'unknown_employment',
             },
         ])
         expect((await read()).body.version).toBe(3)

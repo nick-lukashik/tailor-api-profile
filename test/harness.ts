@@ -13,6 +13,9 @@ import type { Db } from '../src/db/types.js'
 import { AUDIENCE, ISSUER, startIdentity } from './identity.js'
 import { startTex, TEX_TEST_TOKEN } from './tex.js'
 
+/** The service token another Tailor service would call `/internal/*` with. */
+export const INTERNAL_TOKEN = 'test-internal-token-0123456789abcdef'
+
 /** The person every test acts as unless it says otherwise. */
 export const OWNER = '019a5f00-0000-7000-8000-00000000a001'
 
@@ -39,6 +42,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
         TOKEN_AUDIENCE: AUDIENCE,
         TEX_URL: tex.url,
         TEX_TOKEN: TEX_TEST_TOKEN,
+        INTERNAL_API_TOKEN: INTERNAL_TOKEN,
     })
     for (const [name, value] of Object.entries(overrides)) {
         if (value === undefined) delete process.env[name]
@@ -96,6 +100,10 @@ export async function startApp(overrides: Record<string, string | undefined> = {
                 put: (path: string) => http().put(path).set('authorization', authorization),
             }
         },
+        /** Requests with the service token. */
+        internal: () => ({
+            get: (path: string) => http().get(path).set('authorization', `Bearer ${INTERNAL_TOKEN}`),
+        }),
         /** Sum of a metric's series that carry `labels` (0 when none). */
         metric: async (name: string, labels: Record<string, string> = {}) => {
             const metric = registry.getSingleMetric(name)

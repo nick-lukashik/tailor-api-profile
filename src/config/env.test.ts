@@ -4,6 +4,7 @@ import { envSchema } from './env.js'
 const base = {
     DATABASE_URL: 'postgres://app:app@localhost:5432/app',
     TEX_TOKEN: 'test-tex-token-0123456789abcdef0123456789',
+    INTERNAL_API_TOKEN: 'test-internal-token-0123456789abcdef',
 }
 
 const issuePaths = (input: Record<string, string>) =>
@@ -18,10 +19,11 @@ describe('env', () => {
         })
     })
 
-    it('needs the database and the token of the PDF tool, 32 characters at least', () => {
+    it('needs the database, the token of the PDF tool and its own service token, 32 characters at least', () => {
         expect(issuePaths({})).toEqual([
             'DATABASE_URL',
             'TEX_TOKEN',
+            'INTERNAL_API_TOKEN',
         ])
         expect(
             issuePaths({

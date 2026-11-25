@@ -11,15 +11,17 @@ type Route = {
     path: string
 }
 
-/** Every route under /api/v1, from the OpenAPI document. */
+/** Every route of people under /api/v1, from the OpenAPI document (the internal ones take a service token: `internal.int.test.ts`). */
 async function routesOf(t: TestApp): Promise<Route[]> {
     const { body } = await t.http().get('/openapi.json')
-    return Object.entries(body.paths as Record<string, Record<string, unknown>>).flatMap(([path, methods]) =>
-        Object.keys(methods).map(method => ({
-            method: method as Route['method'],
-            path: path.replace('{version}', '1'),
-        })),
-    )
+    return Object.entries(body.paths as Record<string, Record<string, unknown>>)
+        .filter(([path]) => !path.startsWith('/api/v1/internal/'))
+        .flatMap(([path, methods]) =>
+            Object.keys(methods).map(method => ({
+                method: method as Route['method'],
+                path: path.replace('{version}', '1'),
+            })),
+        )
 }
 
 describe('access: id tokens and the tailor role', () => {

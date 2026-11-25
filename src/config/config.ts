@@ -32,3 +32,7 @@ export const texConfig = registerAs('tex', () => ({
     url: env().TEX_URL.replace(/\/+$/, ''),
     token: env().TEX_TOKEN,
 }))
+
+export const internalConfig = registerAs('internal', () => ({
+    token: env().INTERNAL_API_TOKEN,
+}))
