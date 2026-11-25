@@ -151,15 +151,13 @@ docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network tailor-api
 
 ## Deploy
 
-The image follows the [service runtime contract](https://github.com/nick-lukashik/.github/blob/master/docs/service-contract.md) (kind **api**); it is the source of truth for everything below.
+As every api of the platform ([service runtime contract](https://github.com/nick-lukashik/.github/blob/master/docs/service-contract.md), kind **api**): `apps/tailor-api-profile/prod` in gitops with `components/service`, `components/api` and `components/internal`: no route. Two pods (`maxReplicas: 2`, D-128).
 
-- Image: `ghcr.io/nick-lukashik/<repo-name>`, tags `sha-<7 chars>` and the full SHA, deployed by digest only. The same image goes to stage and then to prod.
-- gitops: `apps/tailor-api-profile/prod/kustomization.yaml` includes `components/service`, `components/api` and `components/internal` (no route: only the web's server calls it), and has one `images:` entry `ghcr.io/nick-lukashik/tailor-api-profile` with a `digest`. The deploy PR changes only that digest.
-- Config through `envFrom`: non-secret values (`LOG_LEVEL`, `TRUST_PROXY_HOPS`, `DATABASE_POOL_MAX`) in the ConfigMap `tailor-api-profile-config`; `DATABASE_URL` and `TEX_TOKEN` in the SealedSecret `tailor-api-profile-secrets`. `TEX_TOKEN` is the same value as `INTERNAL_API_TOKEN` of `tailor-api-tex`. Everything else has its production value as the default. `ACCESS_MODE` stays unset (`token`).
-- Callers: `tailor-web` is listed in `patches` of this folder's NetworkPolicy. This service calls `tailor-api-tex` and id-api (its JWKS), so its pods carry the label `nick-lukashik.com/api-client: "true"` and both list it as a caller.
-- Migrations: `components/api` runs `node dist/db/migrate.js` as an Argo CD `Sync`-hook Job in wave 0 with the same image, config and secrets: after the secrets (wave -1), before the Deployment (wave 1), so a failed migration stops the rollout. See "Migrations" for the rules a migration follows.
-- Probes on the `http` port: `/health/live` (the process answers) and `/health/ready` (503 without Postgres). Both return `x-app-version`.
-- Metrics: Prometheus text on port `9464` (`METRICS_PORT`), path `/metrics`, scraped through the ServiceMonitor from `components/api`. Never on the public `http` port. Own series: `tex_renders_total{outcome}`.
-- The master CV waits for the PDF tool for up to 65 s: an exception to the contract's 10 s request budget, like the tool's own 60 s. A caller of `cv.pdf` needs a longer deadline than for the other routes.
+- Image: `build.yml@v1.1.0` with `github-packages: true` (`@nick-lukashik/auth`), `ghcr.io/nick-lukashik/tailor-api-profile`, deployed by digest; the deploy PR updates the digest.
+- Callers listed in its folder (NetworkPolicy): `tailor-api-gateway`, `tailor-api-generator`. It calls `tailor-tex` (the master CV) and `id-api` (JWKS): each of those lists it.
+- ConfigMap `tailor-api-profile-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3`, `TEX_URL=http://tailor-tex.prod.svc` (the PDF tool keeps that name until its rename, D-133). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
+- SealedSecret `tailor-api-profile-secrets`: `DATABASE_URL`, `TEX_TOKEN` (the `INTERNAL_API_TOKEN` of tailor-tex), `INTERNAL_API_TOKEN` (the generator's `PROFILE_TOKEN`). Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
+- Data: database and role `tailor_profile`; no RabbitMQ.
+- Migrations: the Sync-hook Job `node dist/db/migrate.js` (wave 0) before the Deployment; the rules of a migration are in "Migrations".
 
 Conventions for agents and people: `AGENTS.md`; library rules: `.claude/rules/`.
