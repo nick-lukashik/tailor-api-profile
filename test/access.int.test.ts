@@ -7,7 +7,7 @@ import { OWNER, startApp, type TestApp } from './harness.js'
 const STRANGER = '019a5f00-0000-7000-8000-00000000c003'
 
 type Route = {
-    method: 'get' | 'put'
+    method: 'get' | 'put' | 'post'
     path: string
 }
 
@@ -44,6 +44,7 @@ describe('access: id tokens and the tailor role', () => {
             'get /api/v1/profile/schema',
             'get /api/v1/profile/versions',
             'get /api/v1/profile/versions/1',
+            'post /api/v1/profile/answers',
             'put /api/v1/profile',
         ])
         for (const route of routes) {

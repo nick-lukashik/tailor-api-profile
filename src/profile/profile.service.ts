@@ -9,9 +9,18 @@ import type {
     Profile,
     ProfileVersion,
     ProfileVersionSummary,
+    SaveAnswer,
+    SavedAnswer,
     SavedProfile,
     SaveProfile,
 } from './profile-api.schemas.js'
+
+/** `motivation.company` → `motivation-company`, then `-2`, `-3`, … while taken. */
+export function answerId(questionClass: string, taken: string[]): string {
+    const base = questionClass.replace(/[^a-z0-9]+/g, '-').slice(0, 56)
+    if (!taken.includes(base)) return base
+    for (let n = 2; ; n++) if (!taken.includes(`${base}-${n}`)) return `${base}-${n}`
+}
 
 /** How many versions `GET /profile/versions` lists. */
 export const PROFILE_VERSIONS_LIMIT = 100
@@ -70,6 +79,70 @@ export class ProfileService {
             version: row.version,
             sha256,
             updatedAt: row.updatedAt.toISOString(),
+        }
+    }
+
+    /**
+     * An answer into the answers bank (a person kept an answer of a form): it
+     * replaces the answer with its id, or is added with a new one; the
+     * document is saved as a new version like any other save.
+     */
+    async saveAnswer(userId: string, input: SaveAnswer): Promise<SavedAnswer> {
+        const current = await this.get(userId)
+        if (input.baseVersion !== undefined && input.baseVersion !== current.version)
+            throw new AppError(
+                'CONFLICT',
+                `The profile is at version ${current.version}, not ${input.baseVersion}`,
+                undefined,
+                {
+                    extra: {
+                        currentVersion: current.version,
+                    },
+                },
+            )
+        const answers = current.document.answers
+        const id =
+            input.id
+            ?? answerId(
+                input.questionClass,
+                answers.map(answer => answer.id),
+            )
+        const answer = {
+            id,
+            questionClass: input.questionClass,
+            locale: input.locale,
+            text: input.text,
+            short: input.short ?? '',
+            tags: input.tags ?? [],
+        }
+        const index = answers.findIndex(item => item.id === id)
+        const parsed = profileDocumentSchema.safeParse({
+            ...current.document,
+            answers:
+                index >= 0
+                    ? answers.map((item, at) => (at === index ? answer : item))
+                    : [
+                          ...answers,
+                          answer,
+                      ],
+        })
+        if (!parsed.success)
+            throw new AppError(
+                'VALIDATION_FAILED',
+                'The answer does not fit the profile',
+                parsed.error.issues.map(issue => ({
+                    path: issue.path.join('.'),
+                    message: issue.message,
+                })),
+            )
+        const saved = await this.save(userId, {
+            document: parsed.data,
+            baseVersion: current.version,
+        })
+        return {
+            id,
+            version: saved.version,
+            updatedAt: saved.updatedAt,
         }
     }
 

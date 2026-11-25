@@ -98,6 +98,7 @@ export async function startApp(overrides: Record<string, string | undefined> = {
             return {
                 get: (path: string) => http().get(path).set('authorization', authorization),
                 put: (path: string) => http().put(path).set('authorization', authorization),
+                post: (path: string) => http().post(path).set('authorization', authorization),
             }
         },
         /** Requests with the service token. */

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Put } from '@nestjs/common'
+import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Put } from '@nestjs/common'
 import { ApiConflictResponse, ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger'
 import type { AccessClaims } from '@nick-lukashik/auth'
 import { Caller } from '@nick-lukashik/auth/nest'
@@ -11,7 +11,10 @@ import {
     profileSchema,
     profileVersionListSchema,
     profileVersionSchema,
+    type SaveAnswer,
     type SaveProfile,
+    saveAnswerSchema,
+    savedAnswerSchema,
     savedProfileSchema,
     saveProfileSchema,
 } from './profile-api.schemas.js'
@@ -60,6 +63,26 @@ export class ProfileController {
         body: SaveProfile,
     ) {
         return this.profiles.save(caller.userId, body)
+    }
+
+    @Post('answers')
+    @HttpCode(HttpStatus.OK)
+    @ApiOperation({
+        summary: 'Keep an answer in the answers bank: replace the one with its id, or add it; a new version',
+        description: '404 before the first save; 409 when `baseVersion` is given and is not the current version.',
+    })
+    @ApiOkResponse({
+        standardSchema: savedAnswerSchema,
+    })
+    @ApiErrors(400, 401, 403, 404, 409)
+    saveAnswer(
+        @Caller() caller: AccessClaims,
+        @Body({
+            schema: saveAnswerSchema,
+        })
+        body: SaveAnswer,
+    ) {
+        return this.profiles.saveAnswer(caller.userId, body)
     }
 
     @Get('versions')
