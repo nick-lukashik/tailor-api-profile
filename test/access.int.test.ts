@@ -40,11 +40,13 @@ describe('access: id tokens and the tailor role', () => {
         expect(routes.map(route => `${route.method} ${route.path}`).sort()).toEqual([
             'get /api/v1/me',
             'get /api/v1/profile',
+            'get /api/v1/profile/base-cv/preview',
             'get /api/v1/profile/cv.pdf',
             'get /api/v1/profile/schema',
             'get /api/v1/profile/versions',
             'get /api/v1/profile/versions/1',
             'post /api/v1/profile/answers',
+            'post /api/v1/profile/base-cv/import',
             'put /api/v1/profile',
         ])
         for (const route of routes) {

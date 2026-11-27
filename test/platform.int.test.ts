@@ -51,6 +51,8 @@ describe('health, OpenAPI, metrics', () => {
             '/api/v1/me',
             '/api/v1/profile',
             '/api/v1/profile/answers',
+            '/api/v1/profile/base-cv/import',
+            '/api/v1/profile/base-cv/preview',
             '/api/v1/profile/cv.pdf',
             '/api/v1/profile/schema',
             '/api/v1/profile/versions',
