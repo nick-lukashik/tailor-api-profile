@@ -37,6 +37,11 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
 # numeric non-root user (Kubernetes can verify runAsNonRoot) writes nothing:
 # it runs with a read-only root filesystem, only /tmp writable (emptyDir).
 FROM base AS runtime
+# poppler's pdftotext reads a base CV uploaded as a PDF (POST /profile/base-cv/import);
+# it reads stdin and writes stdout, nothing on disk.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends poppler-utils \
+    && rm -rf /var/lib/apt/lists/*
 ARG APP_VERSION=dev
 LABEL org.opencontainers.image.title="tailor-api-profile" \
       org.opencontainers.image.version="${APP_VERSION}"

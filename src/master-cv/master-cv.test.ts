@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { withBaseCv } from '../../test/fixtures/profile.js'
 import { type ProfileDocument, profileDocumentSchema } from '../profile/profile.schemas.js'
 import { cvDocumentSchema } from '../tex/cv-document.js'
-import { buildMasterCv, cvDates, cvLocation, masterCvIssues } from './master-cv.js'
+import { buildMasterCv, cvDates, cvLocation, masterCvIssues, masterCvPreview } from './master-cv.js'
 
 /** The value, or a failed test. */
 function present<T>(value: T | undefined): T {
@@ -461,7 +462,7 @@ describe('buildMasterCv header settings', () => {
         const document = buildMasterCv(input)
         expect(document.location).toBe('')
         expect(document.phoneDigits).toBe('+15550100000')
-        expect(masterCvIssues(document)).toEqual([])
+        expect(masterCvIssues(document, input)).toEqual([])
     })
 
     it('leaves out the phone when the settings hide it', () => {
@@ -473,18 +474,18 @@ describe('buildMasterCv header settings', () => {
             phoneDisplay: '',
             phoneDigits: '',
         })
-        expect(masterCvIssues(document)).toEqual([])
+        expect(masterCvIssues(document, input)).toEqual([])
     })
 })
 
 describe('masterCvIssues', () => {
     it('is empty for a complete profile', () => {
-        expect(masterCvIssues(buildMasterCv(profile()))).toEqual([])
+        expect(masterCvIssues(buildMasterCv(profile()), profile())).toEqual([])
     })
 
     it('names the profile section of everything a CV is missing', () => {
-        const document = buildMasterCv(profileDocumentSchema.parse({}))
-        const issues = masterCvIssues(document)
+        const empty = profileDocumentSchema.parse({})
+        const issues = masterCvIssues(buildMasterCv(empty), empty)
         expect(issues.map(issue => issue.path)).toEqual([
             'person.names',
             'career',
@@ -497,7 +498,7 @@ describe('masterCvIssues', () => {
     it('reports a value over a template limit at its CV path', () => {
         const input = profile()
         present(input.employments[2]).company.description = 'x'.repeat(201)
-        expect(masterCvIssues(buildMasterCv(input))).toEqual([
+        expect(masterCvIssues(buildMasterCv(input), input)).toEqual([
             {
                 path: 'employments',
                 message: expect.stringMatching(/^CV jobs\.0\.description: /),
@@ -580,5 +581,113 @@ describe('cvDates', () => {
     it('prints months as the template does', () => {
         expect(cvDates('2024-03', null)).toBe('Mar 2024 – Present')
         expect(cvDates('2019-12', '2020-01')).toBe('Dec 2019 – Jan 2020')
+    })
+})
+
+describe('buildMasterCv from the base CV', () => {
+    const based = () => profileDocumentSchema.parse(withBaseCv())
+
+    it('prints the base CV: its title, stack line, paragraphs, rows and cases in its order', () => {
+        const document = buildMasterCv(based())
+        expect(document).toMatchObject({
+            headline: 'Senior Product Engineer (Example)',
+            stack: 'TypeScript · React · Node.js',
+            summary: [
+                'Product engineer with **8+ years** of web products.',
+                "Ships small teams' ideas to production.",
+            ],
+            skills: [
+                {
+                    label: 'Frontend',
+                    items: [
+                        'React',
+                        'Next.js',
+                    ],
+                },
+                {
+                    label: 'Backend',
+                    items: [
+                        'Node.js',
+                        'Python (FastAPI)',
+                    ],
+                },
+            ],
+            jobs: [
+                {
+                    company: 'Acme Example',
+                    // c2 is inactive: the base CV prints it all the same, before c1.
+                    bullets: [
+                        {
+                            id: 'c2',
+                            text: 'Moved **payments** to a queue, so no order is charged twice.',
+                        },
+                        {
+                            id: 'c1',
+                            text: 'Rebuilt the checkout with server rendering, so it loads twice as fast.',
+                        },
+                    ],
+                },
+            ],
+        })
+        expect(masterCvIssues(document, based())).toEqual([])
+    })
+
+    it('falls back part by part to the profile', () => {
+        const input = based()
+        input.baseCv.title = ''
+        input.baseCv.summary = ''
+        input.baseCv.employments = []
+        const document = buildMasterCv(input)
+        expect(document.headline).toBe('Senior Full-Stack Engineer')
+        expect(document.summary).toEqual([
+            'An engineer who ships.',
+        ])
+        expect(document.stack).toBe('TypeScript · React · Node.js')
+        expect(document.jobs[0]?.bullets.map(bullet => bullet.id)).toEqual([
+            'c1',
+        ])
+    })
+
+    it('names the base CV in the issues of what it holds', () => {
+        const input = based()
+        input.baseCv.title = 'x'.repeat(121)
+        expect(masterCvIssues(buildMasterCv(input), input).map(issue => issue.path)).toEqual([
+            'baseCv.title',
+        ])
+    })
+
+    it('previews what the PDF prints, with case ids', () => {
+        expect(masterCvPreview(based())).toEqual({
+            selection: 'baseCv',
+            title: 'Senior Product Engineer (Example)',
+            stackLine: 'TypeScript · React · Node.js',
+            summary: [
+                'Product engineer with **8+ years** of web products.',
+                "Ships small teams' ideas to production.",
+            ],
+            employments: [
+                {
+                    employmentId: 'acme',
+                    title: 'Senior Software Engineer',
+                    company: 'Acme Example',
+                    dates: 'Mar 2022 – Present',
+                    location: 'Remote',
+                    description: 'An example marketplace.',
+                    bullets: [
+                        {
+                            caseId: 'c2',
+                            text: 'Moved **payments** to a queue, so no order is charged twice.',
+                        },
+                        {
+                            caseId: 'c1',
+                            text: 'Rebuilt the checkout with server rendering, so it loads twice as fast.',
+                        },
+                    ],
+                },
+            ],
+            skillRows: buildMasterCv(based()).skills,
+            issues: [],
+        })
+        expect(masterCvPreview(profile()).selection).toBe('profile')
     })
 })

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { exampleProfile } from '../../test/fixtures/profile.js'
+import { exampleProfile, withBaseCv } from '../../test/fixtures/profile.js'
 import { profileDocumentSchema, profileJsonSchema, profileSections, settingsSchema } from './profile.schemas.js'
 
 const issuesOf = (input: unknown) => {
@@ -207,6 +207,84 @@ describe('profile document', () => {
                 path: 'cases.3.projectId',
                 message: 'no project "other-project" in employment "acme"',
             },
+        ])
+    })
+
+    it('checks that the base CV names existing employments and cases, each once, under their employment', () => {
+        const profile = withBaseCv()
+        expect(issuesOf(profile)).toEqual([])
+        const result = profileDocumentSchema.safeParse({
+            ...profile,
+            employments: [
+                ...profile.employments,
+                {
+                    ...profile.employments[0],
+                    id: 'other',
+                    projects: [],
+                },
+            ],
+            baseCv: {
+                ...profile.baseCv,
+                employments: [
+                    {
+                        employmentId: 'acme',
+                        caseIds: [
+                            'c1',
+                            'c1',
+                            'nope',
+                        ],
+                    },
+                    {
+                        employmentId: 'acme',
+                        caseIds: [],
+                    },
+                    {
+                        employmentId: 'other',
+                        caseIds: [
+                            'c2',
+                        ],
+                    },
+                    {
+                        employmentId: 'gone',
+                        caseIds: [],
+                    },
+                ],
+            },
+        })
+        expect(
+            result.success
+                ? []
+                : result.error.issues.map(issue => [
+                      issue.path.join('.'),
+                      (
+                          issue as {
+                              params?: {
+                                  code?: string
+                              }
+                          }
+                      ).params?.code,
+                  ]),
+        ).toEqual([
+            [
+                'baseCv.employments.0.caseIds.1',
+                'duplicate_id',
+            ],
+            [
+                'baseCv.employments.0.caseIds.2',
+                'unknown_case',
+            ],
+            [
+                'baseCv.employments.1.employmentId',
+                'duplicate_id',
+            ],
+            [
+                'baseCv.employments.2.caseIds.0',
+                'case_of_other_employment',
+            ],
+            [
+                'baseCv.employments.3.employmentId',
+                'unknown_employment',
+            ],
         ])
     })
 

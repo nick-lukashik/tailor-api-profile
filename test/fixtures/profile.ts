@@ -272,4 +272,76 @@ export const exampleProfile = () => ({
             letters: 'End every text with a question.',
         },
     },
+    /** Empty: the master CV picks by itself; `withBaseCv` fills it. */
+    baseCv: {
+        title: '',
+        stackLine: '',
+        summary: '',
+        employments: [] as {
+            employmentId: string
+            caseIds: string[]
+        }[],
+        skillRows: [] as {
+            label: string
+            items: string[]
+        }[],
+    },
 })
+
+/** The invented person with a base CV of their own and a second case only the base CV prints. */
+export const withBaseCv = () => {
+    const profile = exampleProfile()
+    const [first] = profile.cases
+    if (!first) throw new Error('the fixture has a case')
+    return {
+        ...profile,
+        cases: [
+            first,
+            {
+                ...first,
+                id: 'c2',
+                title: 'Payments queue',
+                achievementGroup: '',
+                keyClaims: [],
+                metricClaims: [],
+                capabilities: [],
+                active: false,
+                variants: {
+                    full: 'Moved **payments** to a queue, so no order is charged twice.',
+                    compact: 'Moved payments to a queue.',
+                    minimal: 'Payments queue.',
+                },
+            },
+        ],
+        baseCv: {
+            title: 'Senior Product Engineer (Example)',
+            stackLine: 'TypeScript · React · Node.js',
+            summary: "Product engineer with **8+ years** of web products.\n\nShips small teams' ideas to production.",
+            employments: [
+                {
+                    employmentId: 'acme',
+                    caseIds: [
+                        'c2',
+                        'c1',
+                    ],
+                },
+            ],
+            skillRows: [
+                {
+                    label: 'Frontend',
+                    items: [
+                        'React',
+                        'Next.js',
+                    ],
+                },
+                {
+                    label: 'Backend',
+                    items: [
+                        'Node.js',
+                        'Python (FastAPI)',
+                    ],
+                },
+            ],
+        },
+    }
+}

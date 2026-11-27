@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
 import { InternalAuthModule } from '@nick-lukashik/auth/nest'
 import { AccessModule } from './access/access.module.js'
+import { BaseCvModule } from './base-cv/base-cv.module.js'
 import { DatabaseModule } from './common/database/database.module.js'
 import { HealthModule } from './common/health/health.module.js'
 import { createLoggerModule } from './common/logging/logger.module.js'
@@ -16,7 +17,7 @@ type App = ConfigType<typeof appConfig>
 
 /**
  * The base every service needs, then this service's own: access (id tokens or
- * the open mode), the profile and the master CV. Redis, RabbitMQ and pg-boss
+ * the open mode), the profile, the master CV and the base CV. Redis, RabbitMQ and pg-boss
  * are not here; one is added only when a feature needs it (README, "Add a
  * capability").
  */
@@ -72,6 +73,7 @@ type App = ConfigType<typeof appConfig>
         }),
         ProfileModule,
         MasterCvModule,
+        BaseCvModule,
     ],
 })
 export class AppModule {}

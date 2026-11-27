@@ -24,6 +24,8 @@ export const envSchema = baseEnvSchema
         TEX_TOKEN: z.string().min(32, {
             error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-api-tex)',
         }),
+        /** poppler's `pdftotext`, which reads an uploaded PDF CV (in the image: /usr/bin/pdftotext). */
+        PDFTOTEXT_PATH: z.string().min(1).default('pdftotext'),
         /** The token other Tailor services send to `/api/v1/internal/*` (tailor-api-generator). */
         INTERNAL_API_TOKEN: z.string().min(32, {
             error: 'at least 32 characters',

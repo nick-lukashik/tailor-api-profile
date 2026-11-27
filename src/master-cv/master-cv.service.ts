@@ -23,7 +23,7 @@ export class MasterCvService {
     async render(userId: string, signal?: AbortSignal): Promise<MasterCvPdf> {
         const { document: profile, version } = await this.profiles.get(userId)
         const document = buildMasterCv(profile)
-        const issues = masterCvIssues(document)
+        const issues = masterCvIssues(document, profile)
         if (issues.length) throw new AppError('UNPROCESSABLE', 'The profile does not make a CV yet', issues)
         const pdf = await this.tex.render(
             {
