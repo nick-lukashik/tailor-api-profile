@@ -7,6 +7,7 @@ import { OWNER, startApp, type TestApp } from './harness.js'
 
 const SECOND = '019a5f00-0000-7000-8000-00000000e005'
 const THIRD = '019a5f00-0000-7000-8000-00000000e006'
+const LEGACY = '019a5f00-0000-7000-8000-00000000e0a1'
 const PATH = '/api/v1/profile'
 
 describe('profile', () => {
@@ -76,6 +77,29 @@ describe('profile', () => {
             sha256: saved.body.sha256,
         })
         expect(snapshot?.createdAt.toISOString()).toBe(saved.body.updatedAt)
+    })
+
+    it('takes an old document with aiOnly and stores it without the field', async () => {
+        const document = exampleProfile()
+        const saved = await save(
+            {
+                ...document,
+                employments: document.employments.map(employment => ({
+                    ...employment,
+                    aiOnly: true,
+                })),
+                skills: document.skills.map(row => ({
+                    ...row,
+                    aiOnly: false,
+                })),
+            },
+            undefined,
+            LEGACY,
+        )
+        expect(saved.status).toBe(200)
+        expect(saved.body.sha256).toBe(documentHash(document))
+        const res = await read(PATH, LEGACY)
+        expect(res.body.document).toEqual(document)
     })
 
     it('bumps the version on every save and keeps every snapshot', async () => {

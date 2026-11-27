@@ -86,6 +86,32 @@ describe('profile document', () => {
         expect(parsed.employments[0]?.end).toBeNull()
     })
 
+    it('accepts an old document with aiOnly and drops the field (D-181)', () => {
+        const profile = exampleProfile()
+        const old = {
+            ...profile,
+            employments: profile.employments.map(employment => ({
+                ...employment,
+                aiOnly: true,
+            })),
+            cases: profile.cases.map(item => ({
+                ...item,
+                aiOnly: false,
+            })),
+            skills: profile.skills.map(row => ({
+                ...row,
+                aiOnly: true,
+            })),
+            summary: profile.summary.map(item => ({
+                ...item,
+                aiOnly: true,
+            })),
+        }
+        expect(profileDocumentSchema.parse(old)).toEqual(profileDocumentSchema.parse(profile))
+        expect(JSON.stringify(profileDocumentSchema.parse(old))).not.toContain('aiOnly')
+        expect(JSON.stringify(profileJsonSchema())).not.toContain('aiOnly')
+    })
+
     it('rejects unknown fields, at their path', () => {
         const profile = exampleProfile()
         expect(

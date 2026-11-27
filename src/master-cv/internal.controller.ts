@@ -1,4 +1,4 @@
-import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common'
+import { Controller, Get, Param, ParseUUIDPipe } from '@nestjs/common'
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger'
 import { Internal } from '@nick-lukashik/auth/nest'
 import { z } from 'zod'
@@ -13,27 +13,15 @@ const userId = () =>
         exceptionFactory: () => notFound('Profile'),
     })
 
-export const baseCvQuerySchema = z.object({
-    /** `true`: the base CV with its AI-only parts, as a vacancy with AI requirements gets it (D-137). */
-    withAiOnly: z
-        .enum([
-            'true',
-            'false',
-        ])
-        .default('false'),
-})
-
 export const baseCvSchema = z
     .object({
         /** The profile version the contents come from. */
         version: z.int().min(1),
-        withAiOnly: z.boolean(),
         employments: z.array(
             z.object({
                 id: z.string(),
                 company: z.string(),
                 title: z.string(),
-                aiOnly: z.boolean(),
                 caseIds: z.array(z.string()),
             }),
         ),
@@ -41,7 +29,6 @@ export const baseCvSchema = z
         skillRows: z.array(
             z.object({
                 label: z.string(),
-                aiOnly: z.boolean(),
                 items: z.array(z.string()),
             }),
         ),
@@ -72,24 +59,17 @@ export class InternalProfileController {
     @Get(':userId/base-cv')
     @ApiOperation({
         summary: 'What the base CV of the current profile holds, by id: employments, cases, skill rows (service token)',
-        description:
-            'The same selection as the master CV. `withAiOnly=true` keeps the AI-only employments, cases and rows (D-137: the CV of a vacancy with AI requirements).',
+        description: 'The same selection as the master CV, all the experience (D-161).',
     })
     @ApiOkResponse({
         standardSchema: baseCvSchema,
     })
-    @ApiErrors(400, 401, 404)
-    async baseCv(
-        @Param('userId', userId()) id: string,
-        @Query({
-            schema: baseCvQuerySchema,
-        })
-        query: z.output<typeof baseCvQuerySchema>,
-    ) {
+    @ApiErrors(401, 404)
+    async baseCv(@Param('userId', userId()) id: string) {
         const profile = await this.profiles.get(id)
         return {
             version: profile.version,
-            ...baseCvContents(profile.document, query.withAiOnly === 'true'),
+            ...baseCvContents(profile.document),
         }
     }
 }
