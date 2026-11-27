@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { profileSnapshots } from '../src/db/schema.js'
 import { documentHash } from '../src/profile/canonical-json.js'
+import { DEFAULT_CV_RULES } from '../src/profile/profile.schemas.js'
 import { exampleProfile } from './fixtures/profile.js'
 import { OWNER, startApp, type TestApp } from './harness.js'
 
@@ -346,6 +347,10 @@ describe('profile', () => {
             settings: {
                 maxPages: 2,
             },
+            baseCv: {
+                employments: [],
+            },
+            cvRules: DEFAULT_CV_RULES,
         })
         expect(saved.body.sha256).toBe(documentHash(res.body.document))
         expect((await read()).body.document.person.names).toHaveLength(2)

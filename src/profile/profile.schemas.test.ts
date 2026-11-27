@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { exampleProfile, withBaseCv } from '../../test/fixtures/profile.js'
-import { profileDocumentSchema, profileJsonSchema, profileSections, settingsSchema } from './profile.schemas.js'
+import {
+    DEFAULT_CV_RULES,
+    profileDocumentSchema,
+    profileJsonSchema,
+    profileSections,
+    settingsSchema,
+} from './profile.schemas.js'
 
 const issuesOf = (input: unknown) => {
     const result = profileDocumentSchema.safeParse(input)
@@ -62,6 +68,30 @@ describe('profile document', () => {
                 },
             }).success,
         ).toBe(false)
+    })
+
+    it('gives a profile without CV rules the default rules, which hold nothing personal', () => {
+        const { cvRules, ...old } = exampleProfile()
+        expect(profileDocumentSchema.parse(old).cvRules).toEqual(DEFAULT_CV_RULES)
+        expect(
+            profileDocumentSchema.parse({
+                cvRules: {
+                    fillPages: false,
+                },
+            }).cvRules,
+        ).toEqual({
+            ...DEFAULT_CV_RULES,
+            fillPages: false,
+        })
+        // An emptied rule stays empty: the person may have none.
+        expect(
+            profileDocumentSchema.parse({
+                cvRules: {
+                    title: '',
+                },
+            }).cvRules.title,
+        ).toBe('')
+        expect(Object.values(DEFAULT_CV_RULES).join(' ')).not.toMatch(/@|https?:|\d{3,}/)
     })
 
     it('keeps a full profile as it is', () => {
