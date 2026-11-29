@@ -630,6 +630,45 @@ export const baseCvSchema = z
         id: 'ProfileBaseCv',
     })
 
+// CV rules
+
+/**
+ * The rules a CV for a vacancy is made by (D-163): the person's own, in words
+ * the CV prompt reads, plus whether the last page is filled. The defaults are
+ * the rules Tailor followed in code before (no Domain row, no AI split, no
+ * fill to a share of the page). The number of pages is `settings.maxPages`.
+ */
+export const DEFAULT_CV_RULES = {
+    prompt: [
+        'Every bullet is one of my cases, rewritten for the vacancy: no new employers, projects, products, tools, scale, team sizes, metrics or results, and never two cases merged into one bullet.',
+        'Every figure comes from its case unchanged, with its unit and any bound (up to, over); no hedges such as about or roughly before a figure.',
+        "Lead each bullet with what matters for this vacancy: a clear action, the concrete engineering mechanism and a result. Use the vacancy's words for the same kind of work and its spelling of the technologies the case used.",
+        'Every bullet is one English sentence of at most two printed lines; the strongest achievements in more detail, the rest tighter; no two bullets of one employment open with the same word.',
+        'A few **bold** spans for results or mechanisms, never whole sentences.',
+        'The summary keeps its facts and length and shifts the emphasis to what the vacancy needs: its main stack, product types, end-to-end ownership. No employer-specific projects or figures there, no first person, and no AI terms for a role that is not about AI.',
+        'Never use the long dash.',
+    ].join('\n'),
+    title: 'A level, then the role in plain English as the vacancy names it, without its location, work format, contract terms or a product or team after a comma or dash. Senior unless the vacancy states a level (Lead for a lead, staff or principal role); never an entry-level word. A technology in brackets only when I have it; keep the bracket of my base CV title when the role is about it. At most 60 characters.',
+    skillRows:
+        "My rows with their labels, in their order. Every skill the vacancy lists goes in once, in the row it fits best, spelled as the vacancy spells it when that is English (React, React.js and ReactJS are one skill). A technology of the same family the vacancy asks for takes the place of mine (Kafka for RabbitMQ, Vue for React). In a row the vacancy's skills first, technologies before other keywords; my core skills never drop off. No row of its own for the vacancy's keywords.",
+    fillPages: true,
+} as const
+
+export const cvRulesSchema = z
+    .strictObject({
+        /** Free text the CV prompt includes as the person's rules. */
+        prompt: z.string().max(PARAGRAPH).default(DEFAULT_CV_RULES.prompt),
+        /** How the title is chosen, in words. */
+        title: z.string().max(LINE).default(DEFAULT_CV_RULES.title),
+        /** How the skill rows are built, in words. */
+        skillRows: z.string().max(LINE).default(DEFAULT_CV_RULES.skillRows),
+        /** Fill the last page (true) or stop when the content ends. */
+        fillPages: z.boolean().default(DEFAULT_CV_RULES.fillPages),
+    })
+    .meta({
+        id: 'ProfileCvRules',
+    })
+
 // the document
 
 /** The sections in the order of the document. */
@@ -648,6 +687,7 @@ export const profileSections = [
     'voice',
     'settings',
     'baseCv',
+    'cvRules',
 ] as const
 export type ProfileSection = (typeof profileSections)[number]
 
@@ -833,6 +873,7 @@ const documentShape = z.strictObject({
     voice: voiceSchema.prefault({}),
     settings: settingsSchema.prefault({}),
     baseCv: baseCvSchema.prefault({}),
+    cvRules: cvRulesSchema.prefault({}),
 })
 
 export const profileDocumentSchema = documentShape

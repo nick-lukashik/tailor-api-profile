@@ -286,6 +286,12 @@ export const exampleProfile = () => ({
             items: string[]
         }[],
     },
+    cvRules: {
+        prompt: 'Short bullets, one result each.',
+        title: 'The level and the role, nothing else.',
+        skillRows: 'The vacancy skills first.',
+        fillPages: false,
+    },
 })
 
 /** The invented person with a base CV of their own and a second case only the base CV prints. */
