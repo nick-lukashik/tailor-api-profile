@@ -396,6 +396,56 @@ export function masterCvPreview(profile: ProfileDocument): MasterCvPreview {
     }
 }
 
+/**
+ * The base CV resolved against the profile, as the master CV prints it: the
+ * person's own or, part by part, the fallbacks; every case whole. Where
+ * tailoring to a vacancy starts (D-162).
+ */
+export function resolvedBaseCv(profile: ProfileDocument) {
+    const document = buildMasterCv(profile)
+    return {
+        selection: usesBaseCvSelection(profile) ? ('baseCv' as const) : ('profile' as const),
+        title: document.headline,
+        stackLine: document.stack,
+        summary: document.summary,
+        employments: printedEmployments(profile).map(({ employment, cases }) => ({
+            employmentId: employment.id,
+            cases,
+        })),
+        skillRows: document.skills,
+    }
+}
+
+/** The person as the CV and the materials read them: the English name and the contacts the CV prints. */
+export function cvPerson(profile: ProfileDocument) {
+    const { person } = profile
+    return {
+        name: cvName(profile),
+        headline: cvHeadline(profile),
+        names: person.names,
+        signatures: person.signatures,
+        ...(person.email
+            ? {
+                  email: person.email,
+              }
+            : {}),
+        ...(person.phone
+            ? {
+                  phone: person.phone,
+              }
+            : {}),
+        ...(person.telegram
+            ? {
+                  telegram: person.telegram,
+              }
+            : {}),
+        location: person.location,
+        links: person.links,
+        citizenship: person.citizenship,
+        residence: person.residence,
+    }
+}
+
 /** What a base CV holds, by id: the master CV's employments, cases and skill rows. */
 export type BaseCvContents = {
     employments: {

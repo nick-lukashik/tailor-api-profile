@@ -11,6 +11,7 @@
 - `pnpm test:unit` (no Docker), `pnpm test:int` (Postgres in Testcontainers, or the database at `TEST_DATABASE_URL`; its tables are truncated). Tests only through `vitest run`, never watch.
 - `pnpm db:generate --name <what_it_changes>`: an SQL migration from `src/db/schema.ts`; read the generated SQL.
 - `pnpm format`: Biome with fixes.
+- `pnpm openapi:write`: the committed `openapi.json` (the contract consumers generate their types from) from the code, no database; run it after any change to a route or a schema, `src/openapi/document.test.ts` fails until you do.
 
 ## Structure
 
