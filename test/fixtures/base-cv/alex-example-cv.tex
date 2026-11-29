@@ -1,0 +1,50 @@
+% An invented CV in the "Minimal violet" family, for the importer's tests.
+\documentclass[a4paper,10pt]{article}
+\newcommand{\cvheader}[6]{#1 #5}
+\newcommand{\cvjob}[5]{#1 #2}
+\newcommand{\cvskill}[2]{#1: #2}
+\begin{document}
+
+\cvheader
+  {Alex Example}
+  {Example City, Exampleland · UTC+4 · Remote}
+  {}{}
+  {Senior Product Engineer (Example)}
+  {TypeScript · React · Node.js}
+\cvlinks{%
+  \cvlink{mailto:alex@example.com}{alex@example.com}\linksep
+  \cvlink{https://github.example.com/alex}{github.example.com/alex}}
+
+\cvsection{Summary}
+\cvsummary{%
+Product engineer with \hl{8+ years} of web products for marketplaces and banks. % a comment
+Strongest where a product meets payments.%
+}{%
+Ships small teams' ideas to production, 100\% of them on time.%
+}
+
+\cvsection{Skills}
+\begin{cvskills}
+\cvskill{Frontend}{React, Next.js}
+\cvskill{Backend}{Node.js, Python (FastAPI, Django), unit, integration and E2E testing}
+\end{cvskills}
+
+\cvsection{Professional Experience}
+
+% Acme | the marketplace
+\cvjob{Senior Software Engineer}{Acme Example}{Mar 2022 -- Present}{Remote}{An example marketplace}
+\begin{cvbullets}
+  \item Moved \hl{payments} to a queue, so no order is charged twice.
+  \item Rebuilt the checkout with server rendering, so it loads \hl{twice as fast}.
+  \item Ran the weekly release train for four teams and wrote the runbook.
+\end{cvbullets}
+
+\cvjob{Backend Engineer}{Contoso Example}{Feb 2019 -- Feb 2022}{}{An example bank}
+\begin{cvbullets}
+  \item Built the ledger service that records every transfer \hl{exactly once}.
+\end{cvbullets}
+
+\cvsection{Education}
+\cvedu{BSc in Computer Science}{Example University}{}
+
+\end{document}

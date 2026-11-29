@@ -1,0 +1,37 @@
+Alex Example                                                            Senior Product Engineer (Example)
+Example City, Exampleland · UTC+4 · Remote                                                  TypeScript · React · Node.js
+alex@example.com · github.example.com/alex
+
+SUMMARY
+
+Product engineer with 8+ years of web products for marketplaces and banks, from the first sketch to production support.
+Strongest where a product meets payments, queues and slow third-party services that fail in unexpected ways.
+Ships small teams’ ideas to production with React, Node.js and PostgreSQL, and keeps them fast.
+
+SKILLS
+
+Frontend: React, Next.js
+Backend: Node.js, Python (FastAPI), REST, GraphQL, PostgreSQL, Redis, RabbitMQ, Docker, Kubernetes, GitHub Actions,
+  unit, integration and E2E testing, observability
+
+PROFESSIONAL EXPERIENCE
+
+Senior Software Engineer | Acme Example                                                    Mar 2022 – Present · Remote
+An example marketplace.
+• Moved payments to a queue, so no order is charged twice.
+• Rebuilt the checkout with server rendering, so it loads twice as fast for every customer on slow mobile networks
+  across the region.
+• Ran the weekly release train for four teams and wrote the runbook the support team still uses for every incident.
+
+Backend Engineer | Contoso Example                                                                  Feb 2019 – Feb 2022
+An example bank.
+• Built the ledger service that records every transfer exactly once.
+
+EDUCATION
+
+BSc in Computer Science · Example University
+
+LANGUAGES
+
+English: C1
+

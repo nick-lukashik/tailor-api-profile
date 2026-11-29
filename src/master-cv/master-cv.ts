@@ -4,9 +4,13 @@ import { type CvDocument, cvDocumentSchema } from '../tex/cv-document.js'
 
 /*
  * The master CV: the profile as it is, without a vacancy and without a model.
- * Everything a general CV prints, in the profile's own words and order: all
- * the experience (D-161), each employment's general quota, one bullet per
- * achievement group, the full variant of every case.
+ * The base CV (`baseCv`, D-162) says what it prints: the title, the stack line,
+ * the summary, the employments with their cases in order, the skill rows. A
+ * part the base CV leaves empty comes from the profile: the headline and stack
+ * line of the career, the summary paragraphs, the skill rows, and without base
+ * CV employments the selection of before: all the experience (D-161), each
+ * employment's general quota, one bullet per achievement group. A case always
+ * prints its full variant, after the employment's fixed bullets.
  */
 
 type Employment = ProfileDocument['employments'][number]
@@ -75,8 +79,19 @@ function cvName({ person }: ProfileDocument) {
     return name ? `${name.firstName} ${name.lastName}`.trim() : ''
 }
 
-/** The first target role's headline, else the profile's own. */
-const cvHeadline = ({ career }: ProfileDocument) => career.targetRoles[0]?.headline ?? career.headline
+/** The base CV's title, else the first target role's headline, else the profile's own. */
+const cvHeadline = ({ baseCv, career }: ProfileDocument) =>
+    baseCv.title || (career.targetRoles[0]?.headline ?? career.headline)
+
+/** The base CV's summary as paragraphs: split at empty lines, each on one line. */
+export const summaryParagraphs = (summary: string) =>
+    summary
+        .split(/\n\s*\n/)
+        .map(paragraph => paragraph.replace(/\s+/g, ' ').trim())
+        .filter(Boolean)
+
+/** Whether the base CV picks the employments and cases (else the master CV's own selection). */
+export const usesBaseCvSelection = (profile: ProfileDocument) => profile.baseCv.employments.length > 0
 
 /** `Example City, Exampleland · UTC+4 · Remote`: the place, the time zone, and Remote for remote work. */
 export function cvLocation({ city, country, timezone }: ProfileDocument['person']['location'], remote = false) {
@@ -124,11 +139,47 @@ function cvLinks({ person }: ProfileDocument): CvDocument['links'] {
 }
 
 /**
+ * The employments the master CV prints, with the cases each one prints: the
+ * base CV's, in its order, or without base CV employments the selection of
+ * `selectedEmployments`.
+ */
+function printedEmployments(profile: ProfileDocument) {
+    if (!usesBaseCvSelection(profile)) return selectedEmployments(profile)
+    const cases = new Map(
+        profile.cases.map(item => [
+            item.id,
+            item,
+        ]),
+    )
+    return profile.baseCv.employments
+        .flatMap(entry => {
+            const index = profile.employments.findIndex(employment => employment.id === entry.employmentId)
+            const employment = profile.employments[index]
+            if (!employment) return []
+            return [
+                {
+                    employment,
+                    index,
+                    cases: entry.caseIds.flatMap(id => {
+                        const item = cases.get(id)
+                        return item
+                            ? [
+                                  item,
+                              ]
+                            : []
+                    }),
+                },
+            ]
+        })
+        .slice(0, LIMITS.jobs)
+}
+
+/**
  * The employments a general CV prints (by `order`, then by their place in the
  * profile) with the cases each one prints: active, in the profile's order, up
  * to the general quota's target, one per achievement group across the CV.
  */
-function printedEmployments(profile: ProfileDocument) {
+function selectedEmployments(profile: ProfileDocument) {
     const usedGroups = new Set<string>()
     return profile.employments
         .map((employment, index) => ({
@@ -157,30 +208,39 @@ function printedEmployments(profile: ProfileDocument) {
         })
 }
 
+/** Fixed bullets first, then the cases; `id` is what the tool names its measured blocks by. */
+function jobBullets(profile: ProfileDocument, employment: Employment, employmentIndex: number, cases: Case[]) {
+    return [
+        ...employment.fixedBullets.map((text, position) => ({
+            id: `fixed-${employmentIndex}-${position}`,
+            caseId: null,
+            text,
+        })),
+        ...cases.map(item => ({
+            id: item.id.length <= LIMITS.bulletId ? item.id : `case-${profile.cases.indexOf(item)}`,
+            caseId: item.id,
+            text: item.variants.full,
+        })),
+    ].slice(0, LIMITS.bullets)
+}
+
 function cvJob(
     profile: ProfileDocument,
     employment: Employment,
     employmentIndex: number,
     cases: Case[],
 ): CvDocument['jobs'][number] {
-    // Fixed bullets first; ids are what the tool names its measured blocks by.
-    const bullets = [
-        ...employment.fixedBullets.map((text, position) => ({
-            id: `fixed-${employmentIndex}-${position}`,
-            text,
-        })),
-        ...cases.map(item => ({
-            id: item.id.length <= LIMITS.bulletId ? item.id : `case-${profile.cases.indexOf(item)}`,
-            text: item.variants.full,
-        })),
-    ]
+    const bullets = jobBullets(profile, employment, employmentIndex, cases).map(({ id, text }) => ({
+        id,
+        text,
+    }))
     return {
         title: employment.title,
         company: employment.company.name,
         dates: cvDates(employment.start, employment.end),
         location: employment.location,
         description: employment.company.description,
-        bullets: bullets.slice(0, LIMITS.bullets),
+        bullets,
     }
 }
 
@@ -201,16 +261,22 @@ export function buildMasterCv(profile: ProfileDocument): CvDocument {
         phoneDisplay: phone?.display ?? '',
         phoneDigits: phone?.e164 ?? '',
         headline,
-        stack: profile.career.stackLine,
+        stack: profile.baseCv.stackLine || profile.career.stackLine,
         links: cvLinks(profile),
-        summary: profile.summary
-            .map(item => item.full || item.compact)
-            .filter(Boolean)
-            .slice(0, LIMITS.summary),
-        skills: profile.skills
+        summary: (profile.baseCv.summary
+            ? summaryParagraphs(profile.baseCv.summary)
+            : profile.summary.map(item => item.full || item.compact).filter(Boolean)
+        ).slice(0, LIMITS.summary),
+        skills: (profile.baseCv.skillRows.length
+            ? profile.baseCv.skillRows
+            : profile.skills.map(row => ({
+                  label: row.label,
+                  items: row.items.map(item => item.name),
+              }))
+        )
             .map(row => ({
                 label: row.label,
-                items: row.items.map(item => item.name).slice(0, LIMITS.skillItems),
+                items: row.items.slice(0, LIMITS.skillItems),
             }))
             .filter(row => row.items.length)
             .slice(0, LIMITS.skillRows),
@@ -246,35 +312,88 @@ export function buildMasterCv(profile: ProfileDocument): CvDocument {
 }
 
 /** Where in the profile each field of the CV comes from, for messages a person can act on. */
-const PROFILE_SOURCE: Record<keyof CvDocument, string> = {
+const cvSources = ({ baseCv }: ProfileDocument): Record<keyof CvDocument, string> => ({
     name: 'person.names',
     location: 'person.location',
     phoneDisplay: 'person.phone',
     phoneDigits: 'person.phone',
-    headline: 'career',
-    stack: 'career.stackLine',
+    headline: baseCv.title ? 'baseCv.title' : 'career',
+    stack: baseCv.stackLine ? 'baseCv.stackLine' : 'career.stackLine',
     links: 'person.links',
-    summary: 'summary',
-    skills: 'skills',
-    jobs: 'employments',
+    summary: baseCv.summary ? 'baseCv.summary' : 'summary',
+    skills: baseCv.skillRows.length ? 'baseCv.skillRows' : 'skills',
+    jobs: baseCv.employments.length ? 'baseCv.employments' : 'employments',
     education: 'education.degrees',
     languages: 'languages',
     pdf: 'career',
-}
+})
 
 /**
  * What keeps a document from the PDF tool (its schema): each issue at the
  * profile section it comes from, with the CV field in the message. Empty when
  * the document can be sent.
  */
-export function masterCvIssues(document: CvDocument): ErrorDetail[] {
+export function masterCvIssues(document: CvDocument, profile: ProfileDocument): ErrorDetail[] {
     const parsed = cvDocumentSchema.safeParse(document)
     if (parsed.success) return []
+    const sources = cvSources(profile)
     return parsed.error.issues.map(issue => ({
-        path: PROFILE_SOURCE[String(issue.path[0] ?? '') as keyof CvDocument] ?? '',
+        path: sources[String(issue.path[0] ?? '') as keyof CvDocument] ?? '',
         message: `CV ${issue.path.join('.') || 'document'}: ${issue.message}`,
         code: issue.code,
     }))
+}
+
+/** What the master CV prints, with the ids of its parts: the base CV preview. */
+export type MasterCvPreview = {
+    /** `baseCv`: the base CV picks the employments and cases; `profile`: the master CV's own selection. */
+    selection: 'baseCv' | 'profile'
+    title: string
+    stackLine: string
+    summary: string[]
+    employments: {
+        employmentId: string
+        title: string
+        company: string
+        dates: string
+        location: string
+        description: string
+        /** In print order; `caseId` null for a fixed bullet. */
+        bullets: {
+            caseId: string | null
+            text: string
+        }[]
+    }[]
+    skillRows: {
+        label: string
+        items: string[]
+    }[]
+    /** What keeps it from the PDF tool; empty when the PDF can be built. */
+    issues: ErrorDetail[]
+}
+
+export function masterCvPreview(profile: ProfileDocument): MasterCvPreview {
+    const document = buildMasterCv(profile)
+    return {
+        selection: usesBaseCvSelection(profile) ? 'baseCv' : 'profile',
+        title: document.headline,
+        stackLine: document.stack,
+        summary: document.summary,
+        employments: printedEmployments(profile).map(({ employment, index, cases }) => ({
+            employmentId: employment.id,
+            title: employment.title,
+            company: employment.company.name,
+            dates: cvDates(employment.start, employment.end),
+            location: employment.location,
+            description: employment.company.description,
+            bullets: jobBullets(profile, employment, index, cases).map(({ caseId, text }) => ({
+                caseId,
+                text,
+            })),
+        })),
+        skillRows: document.skills,
+        issues: masterCvIssues(document, profile),
+    }
 }
 
 /** What a base CV holds, by id: the master CV's employments, cases and skill rows. */
@@ -307,9 +426,6 @@ export function baseCvContents(profile: ProfileDocument): BaseCvContents {
     return {
         employments,
         caseIds: employments.flatMap(employment => employment.caseIds),
-        skillRows: profile.skills.map(row => ({
-            label: row.label,
-            items: row.items.map(item => item.name),
-        })),
+        skillRows: buildMasterCv(profile).skills,
     }
 }

@@ -258,7 +258,7 @@ const claim = z.strictObject({
     text: z.string().min(1).max(LINE),
 })
 
-const profileCase = withoutRetired(
+export const profileCaseSchema = withoutRetired(
     z.strictObject({
         id: slugSchema,
         employmentId: slugSchema,
@@ -303,9 +303,12 @@ const profileCase = withoutRetired(
         active: z.boolean().default(true),
     }),
     AI_ONLY,
-)
+).meta({
+    id: 'ProfileCase',
+})
+export type ProfileCase = z.output<typeof profileCaseSchema>
 
-export const casesSchema = list(profileCase, 500).meta({
+export const casesSchema = list(profileCaseSchema, 500).meta({
     id: 'ProfileCases',
 })
 
@@ -590,6 +593,43 @@ export const settingsSchema = z
         id: 'ProfileSettings',
     })
 
+// base CV
+
+/**
+ * The base CV the person puts together (D-162, D-179): what the master CV
+ * prints and where tailoring to a vacancy starts. An empty part falls back to
+ * the profile's own (the career headline and stack line, the summary
+ * paragraphs, the skill rows, and with no employments here the master CV's
+ * own selection).
+ */
+export const baseCvSchema = z
+    .strictObject({
+        /** `Senior Full-Stack Engineer (AI/LLM)`. */
+        title: text(SHORT),
+        /** The line under the title. */
+        stackLine: text(LINE),
+        /** One or two paragraphs, an empty line between them; `**…**` is printed highlighted. */
+        summary: text(PARAGRAPH),
+        /** The employments in CV order, each with its cases in bullet order (after its fixed bullets). */
+        employments: list(
+            z.strictObject({
+                employmentId: slugSchema,
+                caseIds: list(slugSchema, 50),
+            }),
+            50,
+        ),
+        skillRows: list(
+            z.strictObject({
+                label: z.string().min(1).max(100),
+                items: list(z.string().min(1).max(100), 100),
+            }),
+            50,
+        ),
+    })
+    .meta({
+        id: 'ProfileBaseCv',
+    })
+
 // the document
 
 /** The sections in the order of the document. */
@@ -607,6 +647,7 @@ export const profileSections = [
     'answers',
     'voice',
     'settings',
+    'baseCv',
 ] as const
 export type ProfileSection = (typeof profileSections)[number]
 
@@ -614,7 +655,7 @@ type Issue = {
     path: (string | number)[]
     message: string
     /** Machine-readable, in `details[].code`. */
-    code: 'duplicate_id' | 'unknown_employment' | 'unknown_project'
+    code: 'duplicate_id' | 'unknown_employment' | 'unknown_project' | 'unknown_case' | 'case_of_other_employment'
 }
 
 /** Every repeated `id` of `items`, as an issue at `<path>.<index>.id`. */
@@ -704,6 +745,76 @@ function crossChecks(document: ProfileDocument): Issue[] {
                 code: 'unknown_project',
             })
     })
+    return [
+        ...issues,
+        ...baseCvChecks(document, employments),
+    ]
+}
+
+/** The base CV names employments and cases that exist, each once, a case under its own employment. */
+function baseCvChecks(document: ProfileDocument, employments: Map<string, unknown>): Issue[] {
+    const issues: Issue[] = []
+    const cases = new Map(
+        document.cases.map(item => [
+            item.id,
+            item,
+        ]),
+    )
+    const seenEmployments = new Set<string>()
+    const seenCases = new Set<string>()
+    document.baseCv.employments.forEach((entry, index) => {
+        const path = [
+            'baseCv',
+            'employments',
+            index,
+        ]
+        if (!employments.has(entry.employmentId))
+            issues.push({
+                path: [
+                    ...path,
+                    'employmentId',
+                ],
+                message: `no employment "${entry.employmentId}"`,
+                code: 'unknown_employment',
+            })
+        else if (seenEmployments.has(entry.employmentId))
+            issues.push({
+                path: [
+                    ...path,
+                    'employmentId',
+                ],
+                message: `employment "${entry.employmentId}" is already in the base CV`,
+                code: 'duplicate_id',
+            })
+        seenEmployments.add(entry.employmentId)
+        entry.caseIds.forEach((caseId, position) => {
+            const at = [
+                ...path,
+                'caseIds',
+                position,
+            ]
+            const item = cases.get(caseId)
+            if (!item)
+                issues.push({
+                    path: at,
+                    message: `no case "${caseId}"`,
+                    code: 'unknown_case',
+                })
+            else if (seenCases.has(caseId))
+                issues.push({
+                    path: at,
+                    message: `case "${caseId}" is already in the base CV`,
+                    code: 'duplicate_id',
+                })
+            else if (item.employmentId !== entry.employmentId)
+                issues.push({
+                    path: at,
+                    message: `case "${caseId}" belongs to employment "${item.employmentId}"`,
+                    code: 'case_of_other_employment',
+                })
+            seenCases.add(caseId)
+        })
+    })
     return issues
 }
 
@@ -721,6 +832,7 @@ const documentShape = z.strictObject({
     answers: answersSchema,
     voice: voiceSchema.prefault({}),
     settings: settingsSchema.prefault({}),
+    baseCv: baseCvSchema.prefault({}),
 })
 
 export const profileDocumentSchema = documentShape

@@ -36,3 +36,7 @@ export const texConfig = registerAs('tex', () => ({
 export const internalConfig = registerAs('internal', () => ({
     token: env().INTERNAL_API_TOKEN,
 }))
+
+export const baseCvConfig = registerAs('baseCv', () => ({
+    pdftotextPath: env().PDFTOTEXT_PATH,
+}))
