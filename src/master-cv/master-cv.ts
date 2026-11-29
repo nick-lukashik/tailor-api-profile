@@ -4,9 +4,9 @@ import { type CvDocument, cvDocumentSchema } from '../tex/cv-document.js'
 
 /*
  * The master CV: the profile as it is, without a vacancy and without a model.
- * Everything a general CV prints, in the profile's own words and order: no
- * AI-only parts, each employment's general quota, one bullet per achievement
- * group, the full variant of every case.
+ * Everything a general CV prints, in the profile's own words and order: all
+ * the experience (D-161), each employment's general quota, one bullet per
+ * achievement group, the full variant of every case.
  */
 
 type Employment = ProfileDocument['employments'][number]
@@ -128,14 +128,13 @@ function cvLinks({ person }: ProfileDocument): CvDocument['links'] {
  * profile) with the cases each one prints: active, in the profile's order, up
  * to the general quota's target, one per achievement group across the CV.
  */
-function printedEmployments(profile: ProfileDocument, withAiOnly = false) {
+function printedEmployments(profile: ProfileDocument) {
     const usedGroups = new Set<string>()
     return profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .filter(({ employment }) => withAiOnly || !employment.aiOnly)
         .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
         .slice(0, LIMITS.jobs)
         .map(({ employment, index }) => {
@@ -205,12 +204,10 @@ export function buildMasterCv(profile: ProfileDocument): CvDocument {
         stack: profile.career.stackLine,
         links: cvLinks(profile),
         summary: profile.summary
-            .filter(item => !item.aiOnly)
             .map(item => item.full || item.compact)
             .filter(Boolean)
             .slice(0, LIMITS.summary),
         skills: profile.skills
-            .filter(row => !row.aiOnly)
             .map(row => ({
                 label: row.label,
                 items: row.items.map(item => item.name).slice(0, LIMITS.skillItems),
@@ -280,20 +277,17 @@ export function masterCvIssues(document: CvDocument): ErrorDetail[] {
     }))
 }
 
-/** What a base CV holds, by id: the master CV, or with `withAiOnly` the master CV with its AI-only parts (D-137). */
+/** What a base CV holds, by id: the master CV's employments, cases and skill rows. */
 export type BaseCvContents = {
-    withAiOnly: boolean
     employments: {
         id: string
         company: string
         title: string
-        aiOnly: boolean
         caseIds: string[]
     }[]
     caseIds: string[]
     skillRows: {
         label: string
-        aiOnly: boolean
         items: string[]
     }[]
 }
@@ -301,27 +295,21 @@ export type BaseCvContents = {
 /**
  * The parts of the base CV, picked by the same rules as `buildMasterCv`:
  * employments by order, active cases up to each one's general quota, one per
- * achievement group, skill rows. With `withAiOnly` the AI-only employments,
- * rows and cases are kept: the CV a vacancy with AI requirements gets.
+ * achievement group, skill rows.
  */
-export function baseCvContents(profile: ProfileDocument, withAiOnly: boolean): BaseCvContents {
-    const employments = printedEmployments(profile, withAiOnly).map(({ employment, cases }) => ({
+export function baseCvContents(profile: ProfileDocument): BaseCvContents {
+    const employments = printedEmployments(profile).map(({ employment, cases }) => ({
         id: employment.id,
         company: employment.company.name,
         title: employment.title,
-        aiOnly: employment.aiOnly,
         caseIds: cases.map(item => item.id),
     }))
     return {
-        withAiOnly,
         employments,
         caseIds: employments.flatMap(employment => employment.caseIds),
-        skillRows: profile.skills
-            .filter(row => withAiOnly || !row.aiOnly)
-            .map(row => ({
-                label: row.label,
-                aiOnly: row.aiOnly,
-                items: row.items.map(item => item.name),
-            })),
+        skillRows: profile.skills.map(row => ({
+            label: row.label,
+            items: row.items.map(item => item.name),
+        })),
     }
 }

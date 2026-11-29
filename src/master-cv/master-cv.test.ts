@@ -15,7 +15,7 @@ const variants = (text: string) => ({
     minimal: text,
 })
 
-/** An invented person: two jobs and side projects, one AI-only job, cases of every kind. */
+/** An invented person: three jobs and side projects (one saved with the retired `aiOnly`), cases of every kind. */
 const profile = (): ProfileDocument =>
     profileDocumentSchema.parse({
         person: {
@@ -135,6 +135,8 @@ const profile = (): ProfileDocument =>
                 },
                 title: 'AI Engineer',
                 start: '2024-01',
+                order: 5,
+                // Retired (D-161): dropped by the schema, the job is printed like any other.
                 aiOnly: true,
             },
         ],
@@ -363,6 +365,19 @@ describe('buildMasterCv', () => {
                         },
                     ],
                 },
+                {
+                    title: 'AI Engineer',
+                    company: 'AI Lab Example',
+                    dates: 'Jan 2024 – Present',
+                    location: '',
+                    description: '',
+                    bullets: [
+                        {
+                            id: 'l1',
+                            text: 'Built agents, in full.',
+                        },
+                    ],
+                },
             ],
             education: [
                 {
@@ -527,53 +542,36 @@ describe('cvLocation', () => {
     })
 })
 
-describe('buildMasterCv AI-only parts', () => {
-    it('leaves out AI-only skill rows and summary paragraphs', () => {
-        const input = profile()
-        input.skills = [
-            {
-                label: 'Backend',
-                aiOnly: false,
-                items: [
-                    {
-                        name: 'Node.js',
-                        aliases: [],
-                        core: false,
-                    },
-                ],
-            },
-            {
-                label: 'AI and LLM',
-                aiOnly: true,
-                items: [
-                    {
-                        name: 'RAG',
-                        aliases: [],
-                        core: false,
-                    },
-                ],
-            },
-        ]
-        input.summary = [
-            {
-                id: 'ai',
-                full: 'Builds LLM products.',
-                compact: '',
-                aiOnly: true,
-            },
-            {
-                id: 'base',
-                full: 'Builds web products.',
-                compact: '',
-                aiOnly: false,
-            },
-        ]
+describe('buildMasterCv without the AI split (D-161)', () => {
+    it('prints every skill row and summary paragraph, old aiOnly flags dropped', () => {
+        const input = profileDocumentSchema.parse({
+            ...profile(),
+            skills: [
+                {
+                    label: 'AI and LLM',
+                    aiOnly: true,
+                    items: [
+                        {
+                            name: 'RAG',
+                        },
+                    ],
+                },
+            ],
+            summary: [
+                {
+                    id: 'ai',
+                    full: 'Builds LLM products.',
+                    aiOnly: true,
+                },
+            ],
+        })
+        expect(input.skills[0]).not.toHaveProperty('aiOnly')
         const document = buildMasterCv(input)
         expect(document.skills.map(row => row.label)).toEqual([
-            'Backend',
+            'AI and LLM',
         ])
         expect(document.summary).toEqual([
-            'Builds web products.',
+            'Builds LLM products.',
         ])
     })
 })

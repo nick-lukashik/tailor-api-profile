@@ -16,6 +16,7 @@ describe('the internal routes for other Tailor services', () => {
                     {
                         ...document.employments[0],
                         id: 'side-ai',
+                        // Retired (D-181): accepted and dropped.
                         aiOnly: true,
                         order: 9,
                         projects: [],
@@ -50,17 +51,19 @@ describe('the internal routes for other Tailor services', () => {
         )
     })
 
-    it('tells what the base CV holds, with and without the AI-only parts', async () => {
-        const plain = await t.internal().get(`/api/v1/internal/profiles/${OWNER}/base-cv`)
-        expect(plain.status).toBe(200)
-        expect(plain.body).toMatchObject({
-            version: 1,
-            withAiOnly: false,
-        })
-        expect(plain.body.caseIds).toContain('c1')
-        expect(plain.body.caseIds).not.toContain('ai-case')
-        const withAi = await t.internal().get(`/api/v1/internal/profiles/${OWNER}/base-cv?withAiOnly=true`)
-        expect(withAi.body.caseIds).toContain('ai-case')
-        expect(withAi.body.employments.map((employment: { id: string }) => employment.id)).toContain('side-ai')
+    it('tells what the base CV holds: all the experience, withAiOnly ignored', async () => {
+        const res = await t.internal().get(`/api/v1/internal/profiles/${OWNER}/base-cv`)
+        expect(res.status).toBe(200)
+        expect(res.body.version).toBe(1)
+        expect(res.body).not.toHaveProperty('withAiOnly')
+        expect(res.body.caseIds).toEqual(
+            expect.arrayContaining([
+                'c1',
+                'ai-case',
+            ]),
+        )
+        expect(res.body.employments.map((employment: { id: string }) => employment.id)).toContain('side-ai')
+        const old = await t.internal().get(`/api/v1/internal/profiles/${OWNER}/base-cv?withAiOnly=false`)
+        expect(old.body).toEqual(res.body)
     })
 })

@@ -15,6 +15,22 @@ const LONG = 20_000
 const text = (max: number) => z.string().max(max).default('')
 const list = <T extends z.ZodType>(item: T, max: number) => z.array(item).max(max).default([])
 
+/**
+ * Fields the document no longer has (D-181): a document saved before still
+ * carries them, so they are accepted and dropped instead of refused.
+ * `aiOnly`: the AI split of the CV, gone with D-161.
+ */
+const withoutRetired = <T extends z.ZodType>(schema: T, retired: readonly string[]) =>
+    z.preprocess(value => {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+        if (!retired.some(key => key in value)) return value
+        return Object.fromEntries(Object.entries(value).filter(([key]) => !retired.includes(key)))
+    }, schema)
+
+const AI_ONLY = [
+    'aiOnly',
+] as const
+
 /** An id a person types and other fields refer to: `acme`, `c12`, `ai_tools`. */
 export const slugSchema = z
     .string()
@@ -172,46 +188,47 @@ const project = z.strictObject({
     description: text(LINE),
 })
 
-const employment = z.strictObject({
-    id: slugSchema,
-    /** `side_projects`: the container of independent work, shown as one entry. */
-    kind: z
-        .enum([
-            'job',
-            'side_projects',
-        ])
-        .default('job'),
-    company: z.strictObject({
-        name: z.string().min(1).max(SHORT),
-        website: z.url().optional(),
-        domain: text(SHORT),
-        industry: text(SHORT),
-        size: text(SHORT),
-        /** One line, under the company name. */
-        description: text(LINE),
+const employment = withoutRetired(
+    z.strictObject({
+        id: slugSchema,
+        /** `side_projects`: the container of independent work, shown as one entry. */
+        kind: z
+            .enum([
+                'job',
+                'side_projects',
+            ])
+            .default('job'),
+        company: z.strictObject({
+            name: z.string().min(1).max(SHORT),
+            website: z.url().optional(),
+            domain: text(SHORT),
+            industry: text(SHORT),
+            size: text(SHORT),
+            /** One line, under the company name. */
+            description: text(LINE),
+        }),
+        /** The title as the CV prints it. */
+        title: z.string().min(1).max(SHORT),
+        start: yearMonth,
+        /** null: until now. */
+        end: yearMonth.nullable().default(null),
+        location: text(SHORT),
+        format: z.enum(workFormats).optional(),
+        /** Position on the CV, smaller first. */
+        order: z.number().int().min(0).max(1_000).default(0),
+        /** How many bullets the CV prints: `general`; `ai` is left from the AI split (D-161) and unused. */
+        quota: z
+            .strictObject({
+                general: quota,
+                ai: quota,
+            })
+            .optional(),
+        /** Bullets printed as written, whatever the vacancy. */
+        fixedBullets: list(z.string().min(1).max(LINE), 20),
+        projects: list(project, 100),
     }),
-    /** The title as the CV prints it. */
-    title: z.string().min(1).max(SHORT),
-    start: yearMonth,
-    /** null: until now. */
-    end: yearMonth.nullable().default(null),
-    location: text(SHORT),
-    format: z.enum(workFormats).optional(),
-    /** Position on the CV, smaller first. */
-    order: z.number().int().min(0).max(1_000).default(0),
-    /** How many bullets: for AI vacancies and for the rest. */
-    quota: z
-        .strictObject({
-            general: quota,
-            ai: quota,
-        })
-        .optional(),
-    /** Shown only for AI vacancies. */
-    aiOnly: z.boolean().default(false),
-    /** Bullets printed as written, whatever the vacancy. */
-    fixedBullets: list(z.string().min(1).max(LINE), 20),
-    projects: list(project, 100),
-})
+    AI_ONLY,
+)
 
 export const employmentsSchema = list(employment, 50).meta({
     id: 'ProfileEmployments',
@@ -241,49 +258,52 @@ const claim = z.strictObject({
     text: z.string().min(1).max(LINE),
 })
 
-const profileCase = z.strictObject({
-    id: slugSchema,
-    employmentId: slugSchema,
-    /** A project of that employment, or none. */
-    projectId: slugSchema.nullable().default(null),
-    title: z.string().min(1).max(SHORT),
-    primaryTheme: text(100),
-    secondaryThemes: list(z.string().min(1).max(100), 20),
-    /** Cases of one group make one bullet at most. */
-    achievementGroup: text(64),
-    technologies: list(z.string().min(1).max(100), 100),
-    capabilities: list(
-        z.strictObject({
-            id: slugSchema,
-            name: z.string().min(1).max(SHORT),
+const profileCase = withoutRetired(
+    z.strictObject({
+        id: slugSchema,
+        employmentId: slugSchema,
+        /** A project of that employment, or none. */
+        projectId: slugSchema.nullable().default(null),
+        title: z.string().min(1).max(SHORT),
+        primaryTheme: text(100),
+        secondaryThemes: list(z.string().min(1).max(100), 20),
+        /** Cases of one group make one bullet at most. */
+        achievementGroup: text(64),
+        technologies: list(z.string().min(1).max(100), 100),
+        capabilities: list(
+            z.strictObject({
+                id: slugSchema,
+                name: z.string().min(1).max(SHORT),
+            }),
+            50,
+        ),
+        /** What the case must not lose when shortened. */
+        keyClaims: list(claim, 20),
+        /** The only figures a CV may print. */
+        metricClaims: list(claim, 20),
+        /** The case at three lengths. */
+        variants: z.strictObject({
+            full: z.string().min(1).max(PARAGRAPH),
+            compact: z.string().min(1).max(PARAGRAPH),
+            minimal: z.string().min(1).max(PARAGRAPH),
         }),
-        50,
-    ),
-    /** What the case must not lose when shortened. */
-    keyClaims: list(claim, 20),
-    /** The only figures a CV may print. */
-    metricClaims: list(claim, 20),
-    /** The case at three lengths. */
-    variants: z.strictObject({
-        full: z.string().min(1).max(PARAGRAPH),
-        compact: z.string().min(1).max(PARAGRAPH),
-        minimal: z.string().min(1).max(PARAGRAPH),
+        categoryRatings: z
+            .strictObject(
+                Object.fromEntries(
+                    caseCategories.map(category => [
+                        category,
+                        rating,
+                    ]),
+                ) as Record<(typeof caseCategories)[number], typeof rating>,
+            )
+            .prefault({}),
+        /** Words in a vacancy that make this case a candidate. */
+        whenVacancyMentions: list(z.string().min(1).max(100), 50),
+        /** Taken into matching. */
+        active: z.boolean().default(true),
     }),
-    categoryRatings: z
-        .strictObject(
-            Object.fromEntries(
-                caseCategories.map(category => [
-                    category,
-                    rating,
-                ]),
-            ) as Record<(typeof caseCategories)[number], typeof rating>,
-        )
-        .prefault({}),
-    /** Words in a vacancy that make this case a candidate. */
-    whenVacancyMentions: list(z.string().min(1).max(100), 50),
-    /** Taken into matching. */
-    active: z.boolean().default(true),
-})
+    AI_ONLY,
+)
 
 export const casesSchema = list(profileCase, 500).meta({
     id: 'ProfileCases',
@@ -292,22 +312,23 @@ export const casesSchema = list(profileCase, 500).meta({
 // skills
 
 export const skillsSchema = list(
-    z.strictObject({
-        /** `Frontend`, `AI and LLM`. */
-        label: z.string().min(1).max(100),
-        /** Only in AI CVs: the base CV leaves the row out. */
-        aiOnly: z.boolean().default(false),
-        items: list(
-            z.strictObject({
-                name: z.string().min(1).max(100),
-                /** Other spellings (`React.js`); the CV uses the vacancy's. */
-                aliases: list(z.string().min(1).max(100), 10),
-                /** The core of the stack never drops off the CV. */
-                core: z.boolean().default(false),
-            }),
-            100,
-        ),
-    }),
+    withoutRetired(
+        z.strictObject({
+            /** `Frontend`, `AI and LLM`. */
+            label: z.string().min(1).max(100),
+            items: list(
+                z.strictObject({
+                    name: z.string().min(1).max(100),
+                    /** Other spellings (`React.js`); the CV uses the vacancy's. */
+                    aliases: list(z.string().min(1).max(100), 10),
+                    /** The core of the stack never drops off the CV. */
+                    core: z.boolean().default(false),
+                }),
+                100,
+            ),
+        }),
+        AI_ONLY,
+    ),
     50,
 ).meta({
     id: 'ProfileSkills',
@@ -372,14 +393,15 @@ export const languagesSchema = list(
 // summary
 
 export const summarySchema = list(
-    z.strictObject({
-        /** `profile`, `ai_tools`. */
-        id: slugSchema,
-        full: text(PARAGRAPH),
-        compact: text(PARAGRAPH),
-        /** Only in AI CVs: the base CV leaves the paragraph out. */
-        aiOnly: z.boolean().default(false),
-    }),
+    withoutRetired(
+        z.strictObject({
+            /** `profile`, `ai_tools`. */
+            id: slugSchema,
+            full: text(PARAGRAPH),
+            compact: text(PARAGRAPH),
+        }),
+        AI_ONLY,
+    ),
     20,
 ).meta({
     id: 'ProfileSummary',
