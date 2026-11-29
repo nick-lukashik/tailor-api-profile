@@ -1,32 +1,36 @@
 {
-  "id": "a2714b92-e313-4dfb-8928-760296d6a09f",
+  "id": "f87d77da-86b7-4141-a9bd-a468d9d98c0e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.notes": {
-      "name": "notes",
+    "public.profile_snapshots": {
+      "name": "profile_snapshots",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "user_id": {
+          "name": "user_id",
           "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "uuidv7()"
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "body": {
-          "name": "body",
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document": {
+          "name": "document",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
           "type": "text",
           "primaryKey": false,
-          "notNull": true,
-          "default": "''"
+          "notNull": true
         },
         "created_at": {
           "name": "created_at",
@@ -36,41 +40,94 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "notes_created_at_id_idx": {
-          "name": "notes_created_at_id_idx",
-          "columns": [
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": false,
-              "nulls": "last"
-            }
+      "indexes": {},
+      "foreignKeys": {
+        "profile_snapshots_user_id_fkey": {
+          "name": "profile_snapshots_user_id_fkey",
+          "tableFrom": "profile_snapshots",
+          "tableTo": "profiles",
+          "columnsFrom": [
+            "user_id"
           ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
+          "columnsTo": [
+            "user_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
         }
       },
+      "compositePrimaryKeys": {
+        "profile_snapshots_pkey": {
+          "name": "profile_snapshots_pkey",
+          "columns": [
+            "user_id",
+            "version"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "profile_snapshots_version": {
+          "name": "profile_snapshots_version",
+          "value": "\"profile_snapshots\".\"version\" >= 1"
+        },
+        "profile_snapshots_sha256": {
+          "name": "profile_snapshots_sha256",
+          "value": "\"profile_snapshots\".\"sha256\" ~ '^[0-9a-f]{64}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.profiles": {
+      "name": "profiles",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "document": {
+          "name": "document",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "notes_title_length": {
-          "name": "notes_title_length",
-          "value": "char_length(\"notes\".\"title\") between 1 and 200"
+        "profiles_version": {
+          "name": "profiles_version",
+          "value": "\"profiles\".\"version\" >= 1"
         },
-        "notes_body_length": {
-          "name": "notes_body_length",
-          "value": "char_length(\"notes\".\"body\") <= 5000"
+        "profiles_sha256": {
+          "name": "profiles_sha256",
+          "value": "\"profiles\".\"sha256\" ~ '^[0-9a-f]{64}$'"
         }
       },
       "isRLSEnabled": false

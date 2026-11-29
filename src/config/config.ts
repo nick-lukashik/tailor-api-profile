@@ -1,8 +1,8 @@
 import { registerAs } from '@nestjs/config'
 import { env } from './env.js'
 
-/** Service name: logs, metrics, connection names. Rename it with the repo. */
-export const SERVICE_NAME = 'nest-starter'
+/** Service name: logs, metrics, connection names. */
+export const SERVICE_NAME = 'tailor-api-profile'
 
 export const appConfig = registerAs('app', () => ({
     service: SERVICE_NAME,
@@ -19,4 +19,16 @@ export const appConfig = registerAs('app', () => ({
 export const dbConfig = registerAs('db', () => ({
     url: env().DATABASE_URL,
     max: env().DATABASE_POOL_MAX,
+}))
+
+export const accessConfig = registerAs('access', () => ({
+    mode: env().ACCESS_MODE,
+    jwksUrl: env().ID_JWKS_URL,
+    issuer: env().TOKEN_ISSUER,
+    audience: env().TOKEN_AUDIENCE,
+}))
+
+export const texConfig = registerAs('tex', () => ({
+    url: env().TEX_URL.replace(/\/+$/, ''),
+    token: env().TEX_TOKEN,
 }))

@@ -19,12 +19,13 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.headers['x-app-version']).toBe('test')
     })
 
-    it('ready reports Postgres', async () => {
+    it('ready reports Postgres and the PDF tool', async () => {
         const res = await t.http().get('/health/ready')
         expect(res.status).toBe(200)
         expect(res.body.status).toBe('ok')
-        expect(Object.keys(res.body.info)).toEqual([
+        expect(Object.keys(res.body.info).sort()).toEqual([
             'postgres',
+            'tex',
         ])
     })
 
@@ -43,28 +44,47 @@ describe('health, OpenAPI, metrics', () => {
     it('serves the OpenAPI document generated from the Zod schemas', async () => {
         const res = await t.http().get('/openapi.json')
         expect(res.status).toBe(200)
-        expect(Object.keys(res.body.paths)).toEqual(
-            expect.arrayContaining([
-                '/api/v1/notes',
-                '/api/v1/notes/{id}',
-            ]),
-        )
-        expect(res.body.components.schemas.Note.required).toEqual([
-            'id',
-            'title',
-            'body',
-            'createdAt',
+        expect(res.body.info.title).toBe('tailor-api-profile')
+        expect(Object.keys(res.body.paths).sort()).toEqual([
+            '/api/v1/me',
+            '/api/v1/profile',
+            '/api/v1/profile/cv.pdf',
+            '/api/v1/profile/schema',
+            '/api/v1/profile/versions',
+            '/api/v1/profile/versions/{version}',
         ])
-        expect(res.body.paths['/api/v1/notes'].post.requestBody.content['application/json'].schema).toEqual({
-            $ref: '#/components/schemas/CreateNote',
+        const { schemas } = res.body.components
+        expect(schemas.Profile.required).toEqual([
+            'version',
+            'updatedAt',
+            'document',
+        ])
+        expect(schemas.SaveProfile.required).toEqual([
+            'document',
+        ])
+        expect(schemas.ProfileConflict.required).toContain('currentVersion')
+        const { put } = res.body.paths['/api/v1/profile']
+        expect(put.requestBody.content['application/json'].schema).toEqual({
+            $ref: '#/components/schemas/SaveProfile',
         })
+        expect(put.responses['409'].content['application/json'].schema).toEqual({
+            $ref: '#/components/schemas/ProfileConflict',
+        })
+        expect(put.security).toEqual([
+            {
+                bearer: [],
+            },
+        ])
+        expect(Object.keys(res.body.paths['/api/v1/profile/cv.pdf'].get.responses['200'].content)).toEqual([
+            'application/pdf',
+        ])
     })
 
     it('counts requests by route template', async () => {
-        await t.http().get('/api/v1/notes/01a19d24-0000-7000-8000-000000000000')
+        await t.http().get('/api/v1/profile/versions/7')
         const scrape = await t.app.get(Metrics).scrape()
         expect(scrape).toMatch(
-            /http_server_requests_total\{method="GET",route="\/api\/v1\/notes\/:id",status_class="4xx"/,
+            /http_server_requests_total\{method="GET",route="\/api\/v1\/profile\/versions\/:version",status_class="4xx"/,
         )
     })
 
