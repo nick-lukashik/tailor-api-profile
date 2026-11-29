@@ -486,6 +486,7 @@ describe('masterCvIssues', () => {
             {
                 path: 'employments',
                 message: expect.stringMatching(/^CV jobs\.0\.description: /),
+                code: 'too_big',
             },
         ])
     })

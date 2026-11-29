@@ -24,6 +24,10 @@ export const envSchema = baseEnvSchema
         TEX_TOKEN: z.string().min(32, {
             error: 'at least 32 characters (the INTERNAL_API_TOKEN of tailor-api-tex)',
         }),
+        /** The token other Tailor services send to `/api/v1/internal/*` (tailor-api-generator). */
+        INTERNAL_API_TOKEN: z.string().min(32, {
+            error: 'at least 32 characters',
+        }),
     })
     .refine(value => !(value.ACCESS_MODE === 'open' && value.NODE_ENV === 'production'), {
         error: 'ACCESS_MODE=open is for local stands and tests only, never in production',

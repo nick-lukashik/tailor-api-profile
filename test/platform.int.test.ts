@@ -46,8 +46,11 @@ describe('health, OpenAPI, metrics', () => {
         expect(res.status).toBe(200)
         expect(res.body.info.title).toBe('tailor-api-profile')
         expect(Object.keys(res.body.paths).sort()).toEqual([
+            '/api/v1/internal/profiles/{userId}',
+            '/api/v1/internal/profiles/{userId}/base-cv',
             '/api/v1/me',
             '/api/v1/profile',
+            '/api/v1/profile/answers',
             '/api/v1/profile/cv.pdf',
             '/api/v1/profile/schema',
             '/api/v1/profile/versions',

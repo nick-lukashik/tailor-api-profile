@@ -7,19 +7,21 @@ import { OWNER, startApp, type TestApp } from './harness.js'
 const STRANGER = '019a5f00-0000-7000-8000-00000000c003'
 
 type Route = {
-    method: 'get' | 'put'
+    method: 'get' | 'put' | 'post'
     path: string
 }
 
-/** Every route under /api/v1, from the OpenAPI document. */
+/** Every route of people under /api/v1, from the OpenAPI document (the internal ones take a service token: `internal.int.test.ts`). */
 async function routesOf(t: TestApp): Promise<Route[]> {
     const { body } = await t.http().get('/openapi.json')
-    return Object.entries(body.paths as Record<string, Record<string, unknown>>).flatMap(([path, methods]) =>
-        Object.keys(methods).map(method => ({
-            method: method as Route['method'],
-            path: path.replace('{version}', '1'),
-        })),
-    )
+    return Object.entries(body.paths as Record<string, Record<string, unknown>>)
+        .filter(([path]) => !path.startsWith('/api/v1/internal/'))
+        .flatMap(([path, methods]) =>
+            Object.keys(methods).map(method => ({
+                method: method as Route['method'],
+                path: path.replace('{version}', '1'),
+            })),
+        )
 }
 
 describe('access: id tokens and the tailor role', () => {
@@ -42,6 +44,7 @@ describe('access: id tokens and the tailor role', () => {
             'get /api/v1/profile/schema',
             'get /api/v1/profile/versions',
             'get /api/v1/profile/versions/1',
+            'post /api/v1/profile/answers',
             'put /api/v1/profile',
         ])
         for (const route of routes) {

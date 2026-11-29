@@ -232,14 +232,17 @@ describe('profile', () => {
                 {
                     path: 'document.person.email',
                     message: expect.any(String),
+                    code: 'invalid_format',
                 },
                 {
                     path: 'document.settings.maxPages',
                     message: expect.any(String),
+                    code: 'too_big',
                 },
                 {
                     path: 'document',
                     message: expect.stringContaining('extra'),
+                    code: 'unrecognized_keys',
                 },
             ]),
         )
@@ -258,6 +261,7 @@ describe('profile', () => {
             {
                 path: 'document.cases.0.employmentId',
                 message: 'no employment "nowhere"',
+                code: 'unknown_employment',
             },
         ])
         expect((await read()).body.version).toBe(3)
@@ -372,5 +376,77 @@ describe('profile', () => {
         expect(res.status).toBe(200)
         expect(res.body.$schema).toBe('https://json-schema.org/draft/2020-12/schema')
         expect(Object.keys(res.body.properties)).toContain('cases')
+    })
+
+    it('keeps an answer in the answers bank as a new version, replacing one with the same id', async () => {
+        const userId = '019a5f00-0000-7000-8000-00000000e00a'
+        const person = await t.as(userId)
+        const none = await person.post(`${PATH}/answers`).send({
+            questionClass: 'motivation.company',
+            locale: 'en',
+            text: 'The product.',
+        })
+        expect(none.status).toBe(404)
+        await save(
+            {
+                ...exampleProfile(),
+                answers: [],
+            },
+            undefined,
+            userId,
+        )
+        const first = await person.post(`${PATH}/answers`).send({
+            questionClass: 'motivation.company',
+            locale: 'en',
+            text: 'I want to build tools developers rely on.',
+        })
+        expect(first.status).toBe(200)
+        expect(first.body).toMatchObject({
+            id: 'motivation-company',
+            version: 2,
+        })
+        const second = await person.post(`${PATH}/answers`).send({
+            questionClass: 'motivation.company',
+            locale: 'en',
+            text: 'Another one.',
+        })
+        expect(second.body.id).toBe('motivation-company-2')
+        const replaced = await person.post(`${PATH}/answers`).send({
+            id: 'motivation-company',
+            questionClass: 'motivation.company',
+            locale: 'en',
+            text: 'Replaced.',
+            baseVersion: 3,
+        })
+        expect(replaced.body.version).toBe(4)
+        const stale = await person.post(`${PATH}/answers`).send({
+            questionClass: 'motivation.role',
+            locale: 'en',
+            text: 'Late.',
+            baseVersion: 3,
+        })
+        expect(stale.status).toBe(409)
+        const document = (await read(PATH, userId)).body.document
+        expect(
+            document.answers.map((answer: { id: string; text: string }) => [
+                answer.id,
+                answer.text,
+            ]),
+        ).toEqual([
+            [
+                'motivation-company',
+                'Replaced.',
+            ],
+            [
+                'motivation-company-2',
+                'Another one.',
+            ],
+        ])
+        const bad = await person.post(`${PATH}/answers`).send({
+            questionClass: 'Not A Class',
+            locale: 'en',
+            text: 'x',
+        })
+        expect(bad.status).toBe(400)
     })
 })

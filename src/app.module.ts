@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common'
 import type { ConfigType } from '@nestjs/config'
+import { InternalAuthModule } from '@nick-lukashik/auth/nest'
 import { AccessModule } from './access/access.module.js'
 import { DatabaseModule } from './common/database/database.module.js'
 import { HealthModule } from './common/health/health.module.js'
 import { createLoggerModule } from './common/logging/logger.module.js'
 import { MetricsModule } from './common/metrics/metrics.module.js'
-import { appConfig, dbConfig } from './config/config.js'
+import { appConfig, dbConfig, internalConfig } from './config/config.js'
 import { AppConfigModule } from './config/config.module.js'
 import * as schema from './db/schema.js'
 import { MasterCvModule } from './master-cv/master-cv.module.js'
@@ -63,6 +64,12 @@ type App = ConfigType<typeof appConfig>
             }),
         }),
         AccessModule,
+        InternalAuthModule.forRootAsync({
+            inject: [
+                internalConfig.KEY,
+            ],
+            useFactory: (internal: ConfigType<typeof internalConfig>) => internal.token,
+        }),
         ProfileModule,
         MasterCvModule,
     ],

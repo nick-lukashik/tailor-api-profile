@@ -128,14 +128,14 @@ function cvLinks({ person }: ProfileDocument): CvDocument['links'] {
  * profile) with the cases each one prints: active, in the profile's order, up
  * to the general quota's target, one per achievement group across the CV.
  */
-function printedEmployments(profile: ProfileDocument) {
+function printedEmployments(profile: ProfileDocument, withAiOnly = false) {
     const usedGroups = new Set<string>()
     return profile.employments
         .map((employment, index) => ({
             employment,
             index,
         }))
-        .filter(({ employment }) => !employment.aiOnly)
+        .filter(({ employment }) => withAiOnly || !employment.aiOnly)
         .sort((a, b) => a.employment.order - b.employment.order || a.index - b.index)
         .slice(0, LIMITS.jobs)
         .map(({ employment, index }) => {
@@ -276,5 +276,52 @@ export function masterCvIssues(document: CvDocument): ErrorDetail[] {
     return parsed.error.issues.map(issue => ({
         path: PROFILE_SOURCE[String(issue.path[0] ?? '') as keyof CvDocument] ?? '',
         message: `CV ${issue.path.join('.') || 'document'}: ${issue.message}`,
+        code: issue.code,
     }))
+}
+
+/** What a base CV holds, by id: the master CV, or with `withAiOnly` the master CV with its AI-only parts (D-137). */
+export type BaseCvContents = {
+    withAiOnly: boolean
+    employments: {
+        id: string
+        company: string
+        title: string
+        aiOnly: boolean
+        caseIds: string[]
+    }[]
+    caseIds: string[]
+    skillRows: {
+        label: string
+        aiOnly: boolean
+        items: string[]
+    }[]
+}
+
+/**
+ * The parts of the base CV, picked by the same rules as `buildMasterCv`:
+ * employments by order, active cases up to each one's general quota, one per
+ * achievement group, skill rows. With `withAiOnly` the AI-only employments,
+ * rows and cases are kept: the CV a vacancy with AI requirements gets.
+ */
+export function baseCvContents(profile: ProfileDocument, withAiOnly: boolean): BaseCvContents {
+    const employments = printedEmployments(profile, withAiOnly).map(({ employment, cases }) => ({
+        id: employment.id,
+        company: employment.company.name,
+        title: employment.title,
+        aiOnly: employment.aiOnly,
+        caseIds: cases.map(item => item.id),
+    }))
+    return {
+        withAiOnly,
+        employments,
+        caseIds: employments.flatMap(employment => employment.caseIds),
+        skillRows: profile.skills
+            .filter(row => withAiOnly || !row.aiOnly)
+            .map(row => ({
+                label: row.label,
+                aiOnly: row.aiOnly,
+                items: row.items.map(item => item.name),
+            })),
+    }
 }
