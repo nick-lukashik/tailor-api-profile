@@ -14,7 +14,7 @@ function body(tex: string) {
 
 /**
  * A CV in LaTeX → its parts, by the commands of the "Minimal violet" family
- * (the template tailor-tex builds from): `\cvheader`, `\cvsection` (or
+ * (the template tailor-api-tex builds from): `\cvheader`, `\cvsection` (or
  * `\section`), `\cvsummary`, `\cvskill`, `\cvjob` with `\item` bullets. A
  * section with plain text and no `\cvsummary` still gives the summary.
  */

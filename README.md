@@ -170,9 +170,9 @@ docker run --rm --read-only --tmpfs /tmp --user 10001:10001 --network tailor-api
 As every api of the platform ([service runtime contract](https://github.com/nick-lukashik/.github/blob/master/docs/service-contract.md), kind **api**): `apps/tailor-api-profile/prod` in gitops with `components/service`, `components/api` and `components/internal`: no route. Two pods (`maxReplicas: 2`, D-128).
 
 - Image: `build.yml@v1.1.0` with `github-packages: true` (`@nick-lukashik/auth`), `ghcr.io/nick-lukashik/tailor-api-profile`, deployed by digest; the deploy PR updates the digest.
-- Callers listed in its folder (NetworkPolicy): `tailor-api-gateway`, `tailor-api-generator`. It calls `tailor-tex` (the master CV) and `id-api` (JWKS): each of those lists it.
-- ConfigMap `tailor-api-profile-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3`, `TEX_URL=http://tailor-tex.prod.svc` (the PDF tool keeps that name until its rename, D-133). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
-- SealedSecret `tailor-api-profile-secrets`: `DATABASE_URL`, `TEX_TOKEN` (the `INTERNAL_API_TOKEN` of tailor-tex), `INTERNAL_API_TOKEN` (the generator's `PROFILE_TOKEN`). Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
+- Callers listed in its folder (NetworkPolicy): `tailor-api-gateway`, `tailor-api-generator`. It calls `tailor-api-tex` (the master CV) and `id-api` (JWKS): each of those lists it.
+- ConfigMap `tailor-api-profile-config`: `LOG_LEVEL`, `DATABASE_POOL_MAX=3`, `TEX_URL=http://tailor-api-tex.prod.svc` (the PDF tool keeps that name until its rename, D-133). Everything else has its production value as the default; `ACCESS_MODE` stays `token`.
+- SealedSecret `tailor-api-profile-secrets`: `DATABASE_URL`, `TEX_TOKEN` (the `INTERNAL_API_TOKEN` of tailor-api-tex), `INTERNAL_API_TOKEN` (the generator's `PROFILE_TOKEN`). Sealed by the owner with `scripts/seal-tailor-v1.sh` of infra.
 - Data: database and role `tailor_profile`; no RabbitMQ.
 - Migrations: the Sync-hook Job `node dist/db/migrate.js` (wave 0) before the Deployment; the rules of a migration are in "Migrations".
 
